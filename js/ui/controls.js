@@ -64,6 +64,7 @@ btnShuffle.onclick = () => {
    YT è attivo e aggiorniamo solo l'icona se è cambiata.        */
 let _lastPlayState = null;
 setInterval(() => {
+  if (document.hidden) return; // schermo spento/tab in background: nessuno vede l'icona
   if (!store.currentYTId || !store.ytReady || !store.ytPlayer) return;
   let nowPlaying = false;
   try { nowPlaying = store.ytPlayer.getPlayerState() === YT.PlayerState.PLAYING; } catch { return; }
