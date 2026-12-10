@@ -266,43 +266,94 @@ function _iconPlus() {
    COVER
    ═══════════════════════════════════════════════════════════════════ */
 
+/* ── Pool di sonde media ─────────────────────────────────────────
+   Prima ogni file apriva SUBITO la sua pipeline media (un `Audio`/`<video>`
+   + lettura tag), tutte insieme e mai rilasciate: con una libreria grande
+   erano centinaia di decoder/thread vivi contemporaneamente.
+   Ora al massimo MAX_PROBES in parallelo, e ogni sonda rilascia
+   la pipeline (src vuoto + load()) appena finisce o dopo un timeout.      */
+const MAX_PROBES = 3;
+let _activeProbes = 0;
+const _probeQueue = [];
+
+function _probe(task) {
+  _probeQueue.push(task);
+  _drainProbes();
+}
+
+function _drainProbes() {
+  while (_activeProbes < MAX_PROBES && _probeQueue.length) {
+    _activeProbes++;
+    let released = false;
+    const done = () => {
+      if (released) return;
+      released = true;
+      _activeProbes--;
+      _drainProbes();
+    };
+    try { _probeQueue.shift()(done); } catch { done(); }
+  }
+}
+
 function _extractCover(file, idx) {
   if (file.type.startsWith('video/')) {
     _videoCover(file, idx);
   } else if (window.jsmediatags && file.type.startsWith('audio/')) {
-    jsmediatags.read(file, {
-      onSuccess(tag) {
-        const pic = tag.tags.picture;
-        if (!pic) return;
-        const blob = new Blob([new Uint8Array(pic.data)], { type: pic.format });
-        const url  = URL.createObjectURL(blob);
-        store.playlist[idx].cover = url;
-        _setCoverEl(`cov-${idx}`, url);
-      },
+    _probe(done => {
+      jsmediatags.read(file, {
+        onSuccess(tag) {
+          const pic = tag.tags.picture;
+          if (pic) {
+            const blob = new Blob([new Uint8Array(pic.data)], { type: pic.format });
+            const url  = URL.createObjectURL(blob);
+            store.playlist[idx].cover = url;
+            _setCoverEl(`cov-${idx}`, url);
+          }
+          done();
+        },
+        onError: done,
+      });
     });
   }
 }
 
 function _videoCover(file, idx) {
-  const video = document.createElement('video');
-  video.src   = URL.createObjectURL(file);
-  video.muted = true;
-  video.onloadeddata = () => { video.currentTime = 1; };
-  video.onseeked = () => {
-    const SIZE   = 160;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = SIZE;
-    const ctx  = canvas.getContext('2d');
-    const size = Math.min(video.videoWidth, video.videoHeight);
-    const ox   = (video.videoWidth  - size) / 2;
-    const oy   = (video.videoHeight - size) / 2;
-    ctx.drawImage(video, ox, oy, size, size, 0, 0, SIZE, SIZE);
-    const url = canvas.toDataURL('image/jpeg', 0.7);
-    store.playlist[idx].cover = url;
-    _setCoverEl(`cov-${idx}`, url);
-    URL.revokeObjectURL(video.src);
-    video.remove();
-  };
+  _probe(done => {
+    const video = document.createElement('video');
+    const url   = URL.createObjectURL(file);
+    let finished = false;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      video.removeAttribute('src');
+      video.load();            // rilascia decoder e buffer
+      done();
+    };
+    const timer = setTimeout(finish, 15000);
+
+    video.muted   = true;
+    video.preload = 'auto';
+    video.onerror = finish;
+    video.onloadeddata = () => { video.currentTime = 1; };
+    video.onseeked = () => {
+      const SIZE   = 160;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = SIZE;
+      const ctx  = canvas.getContext('2d');
+      const size = Math.min(video.videoWidth, video.videoHeight);
+      const ox   = (video.videoWidth  - size) / 2;
+      const oy   = (video.videoHeight - size) / 2;
+      ctx.drawImage(video, ox, oy, size, size, 0, 0, SIZE, SIZE);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+      store.playlist[idx].cover = dataUrl;
+      _setCoverEl(`cov-${idx}`, dataUrl);
+      finish();
+    };
+    video.src = url;
+  });
 }
 
 function _setCoverEl(id, url) {
@@ -315,16 +366,35 @@ function _setCoverEl(id, url) {
    ═══════════════════════════════════════════════════════════════════ */
 
 function _extractDuration(file, idx) {
-  const a = new Audio();
-  a.src   = URL.createObjectURL(file);
-  a.onloadedmetadata = () => {
-    const m  = Math.floor(a.duration / 60);
-    const s  = String(Math.floor(a.duration % 60)).padStart(2, '0');
-    const el = document.getElementById(`dur-${idx}`);
-    if (el) el.textContent = `${m}:${s}`;
-    URL.revokeObjectURL(a.src);
-  };
-  a.onerror = () => URL.revokeObjectURL(a.src);
+  _probe(done => {
+    const a   = new Audio();
+    const url = URL.createObjectURL(file);
+    let finished = false;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      a.removeAttribute('src');
+      a.load();                // rilascia la pipeline media
+      done();
+    };
+    const timer = setTimeout(finish, 10000);
+
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => {
+      if (isFinite(a.duration)) {
+        const m  = Math.floor(a.duration / 60);
+        const s  = String(Math.floor(a.duration % 60)).padStart(2, '0');
+        const el = document.getElementById(`dur-${idx}`);
+        if (el) el.textContent = `${m}:${s}`;
+      }
+      finish();
+    };
+    a.onerror = finish;
+    a.src = url;
+  });
 }
 
 /* ═══════════════════════════════════════════════════════════════════
