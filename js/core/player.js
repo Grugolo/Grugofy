@@ -8,6 +8,14 @@ import { saveState }            from './persist.js';
 
 export const mediaEl = document.getElementById('mediaEl');
 
+/* ── Interruttori diagnostici (URL): per isolare cosa pesa sul tuo PC ──
+   ?noanchor → non avvia l'ancora audio silenziosa
+   ?nomedia  → disattiva tutta la MediaSession (metadata, stato, posizione, handler)
+   Si possono combinare: index.html?noanchor&nomedia                        */
+const _QS        = new URLSearchParams(location.search);
+const _NO_ANCHOR = _QS.has('noanchor');
+const _MS        = ('mediaSession' in navigator) && !_QS.has('nomedia');
+
 const seekSlider  = document.getElementById('seekSlider');
 const timeCurrent = document.getElementById('timeCurrent');
 const timeTotal   = document.getElementById('timeTotal');
@@ -83,7 +91,7 @@ let _graceTimer = null;
 function _silentActivate() {
   clearTimeout(_graceTimer);
   _graceTimer = null;
-  if (_silentEl.paused) _silentEl.play().catch(() => {});
+  if (!_NO_ANCHOR && _silentEl.paused) _silentEl.play().catch(() => {});
   _bindMediaSession();
 }
 
@@ -153,14 +161,14 @@ function _hasContent() {
    ═══════════════════════════════════════════════════════════════════ */
 
 function _setSessionState(playing) {
-  if ('mediaSession' in navigator) {
+  if (_MS) {
     navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }
 }
 
 /** Aggiorna barra/posizione della notifica. duration non valida → azzera (niente barra finta). */
 function _setPosition(duration, position, rate = 1) {
-  if (!('mediaSession' in navigator)) return;
+  if (!_MS) return;
   try {
     if (!(duration > 0)) { navigator.mediaSession.setPositionState(); return; }
     navigator.mediaSession.setPositionState({
@@ -189,7 +197,7 @@ function _syncPosition() {
  * precedente/successivo. Lo scrub dalla notifica passa da `seekto`.
  */
 function _bindMediaSession() {
-  if (!('mediaSession' in navigator)) return;
+  if (!_MS) return;
   const ms  = navigator.mediaSession;
   const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch (_) {} };
 
@@ -202,7 +210,7 @@ function _bindMediaSession() {
 }
 
 function _mediaSessionLocal(track, title) {
-  if (!('mediaSession' in navigator)) return;
+  if (!_MS) return;
   navigator.mediaSession.metadata = new MediaMetadata({
     title,
     artist:  track.folder.split('/').pop(),
@@ -213,7 +221,7 @@ function _mediaSessionLocal(track, title) {
 }
 
 function _mediaSessionYT(item, startSeconds, playing) {
-  if (!('mediaSession' in navigator)) return;
+  if (!_MS) return;
 
   // Artwork sempre presente (anche dopo un ripristino senza thumb): serve
   // per far comparire il widget grande dell'OS.
