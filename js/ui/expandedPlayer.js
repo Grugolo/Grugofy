@@ -231,6 +231,16 @@ function _setYTHeight(pct) {
   ytWrapperEl.style.setProperty('--yt-height', `${pct}%`);
 }
 
+/** Altezza predefinita del player YT aperto (%), usata anche dalle impostazioni. */
+export function getYTHeightPct() {
+  return _getStoredYTHeight();
+}
+
+export function setYTHeightPct(pct) {
+  _setYTHeight(pct);
+  _applyStoredYTHeight();
+}
+
 /** Applica la % salvata, ma entro i limiti correnti (rotazione, barra più alta, ecc.). La % salvata non viene alterata. */
 function _applyStoredYTHeight() {
   ytWrapperEl.style.setProperty('--yt-height', `${_clampPct(_getStoredYTHeight())}%`);
