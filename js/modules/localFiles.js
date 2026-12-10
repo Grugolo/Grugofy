@@ -341,6 +341,7 @@ function _setupSwipe(el, item) {
     swiping = false;
     deltaX  = 0;
     el.style.transition = 'none';
+    el.style.willChange = 'transform'; // layer dedicato solo durante il gesto
   }, { passive: true });
 
   el.addEventListener('touchmove', e => {
@@ -370,6 +371,7 @@ function _setupSwipe(el, item) {
       enqueue(item, deltaX > 0);
     }
     deltaX = 0;
+    setTimeout(() => { el.style.willChange = ''; }, 450); // a fine animazione di rientro
   }, { passive: true });
 }
 
