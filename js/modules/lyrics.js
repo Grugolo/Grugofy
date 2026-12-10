@@ -18,11 +18,23 @@ let _currentLines = null;  // Array<{ time:number, text:string }> | null
 let _pollTimer     = null;
 let _lastLineIdx   = -1;
 let _fetchToken    = 0;    // invalida richieste stantie se il brano cambia in fretta
+let _loadedKey     = null; // brano per cui abbiamo già (o stiamo) caricato i lyrics
 
 /* ── Reagisci ai cambi di brano ─────────────────────────────────── */
 on(EV.PLAYER_CHANGE, () => _onTrackChanged());
 
+/** Identifica il brano corrente: PLAYER_CHANGE scatta anche a play/pausa/buffering. */
+function _trackKey() {
+  if (store.currentYTId) return `yt:${store.currentYTId}`;
+  if (store.currentIdx !== -1) return `local:${store.currentIdx}`;
+  return null;
+}
+
 async function _onTrackChanged() {
+  const key = _trackKey();
+  if (key === _loadedKey) return; // stesso brano (play/pausa/buffering): niente nuovo fetch
+  _loadedKey = key;
+
   const token = ++_fetchToken;
   _stopPoll();
   _currentLines = null;
@@ -137,7 +149,7 @@ function _stopPoll() {
 }
 
 function _updateCurrentLine() {
-  if (!_currentLines) return;
+  if (!_currentLines || document.hidden) return;
 
   const pos = _getCurrentPosition();
   if (pos === null) return;
