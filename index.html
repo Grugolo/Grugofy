@@ -133,6 +133,14 @@
         </div>
       </div>
 
+      <div class="settings-row">
+        <label for="settingYTHeight">Altezza player YouTube (aperto)</label>
+        <div class="settings-row-control">
+          <input type="range" id="settingYTHeight" min="25" max="95" step="1">
+          <span id="settingYTHeightValue" class="settings-value"></span>
+        </div>
+      </div>
+
       <div class="settings-row settings-row--switch">
         <label for="settingProviderYouTube">Provider: YouTube</label>
         <input type="checkbox" id="settingProviderYouTube" class="settings-switch">
@@ -143,6 +151,7 @@
         <input type="checkbox" id="settingPreferOfficialAudio" class="settings-switch">
       </div>
       <p class="settings-hint">Quando una riga importata è solo testo (nessun link o ID), viene cercata su YouTube: se attivo, tra i primi risultati si preferisce un canale "Topic" o un titolo con "official audio".</p>
+      <p class="settings-credits">Grugofy · <a href="https://github.com/USERNAME/Grugofy" target="_blank" rel="noopener">GitHub</a></p>
     </div>
   </div>
 </div>
