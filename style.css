@@ -407,6 +407,15 @@ header {
   height: 100%;
 }
 
+/* Player chiuso (fuori schermo): iframe al minimo, meno pixel da renderizzare = meno CPU.
+   Alla riapertura torna alla dimensione scelta (--yt-height / impostazioni). */
+#expandedPlayer:not(.open) #ytWrapper {
+  right: auto;
+  bottom: auto;
+  width: 200px;
+  height: 200px;
+}
+
 /* ── Skeleton loader ───────────────────────────────────────────── */
 .skeleton-list { background: var(--card2); border-radius: 15px; overflow: hidden; margin-bottom: 15px; }
 
@@ -821,3 +830,11 @@ body.dragging-files::after {
   transform: translateX(18px);
   background: #000;
 }
+
+.settings-credits {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: .7rem;
+  color: var(--text-dim);
+}
+.settings-credits a { color: var(--accent); }
