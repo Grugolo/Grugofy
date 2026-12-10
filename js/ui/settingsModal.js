@@ -2,6 +2,7 @@
 // Modale "⚙": preferenze utente persistenti (vedi core/settings.js).
 
 import { getAllSettings, setSettings } from '../core/settings.js';
+import { getYTHeightPct, setYTHeightPct } from './expandedPlayer.js';
 
 const modal    = document.getElementById('settingsModal');
 const backdrop = document.getElementById('settingsModalBackdrop');
@@ -10,6 +11,8 @@ const btnClose = document.getElementById('settingsModalClose');
 
 const debounceInput      = document.getElementById('settingSearchDebounce');
 const debounceValueLabel = document.getElementById('settingSearchDebounceValue');
+const ytHeightInput      = document.getElementById('settingYTHeight');
+const ytHeightValueLabel = document.getElementById('settingYTHeightValue');
 const providerYTInput    = document.getElementById('settingProviderYouTube');
 const preferAudioInput   = document.getElementById('settingPreferOfficialAudio');
 
@@ -21,6 +24,12 @@ debounceInput.addEventListener('input', () => {
   const ms = Number(debounceInput.value);
   _updateDebounceLabel(ms);
   setSettings({ searchDebounceMs: ms });
+});
+
+ytHeightInput.addEventListener('input', () => {
+  const pct = Number(ytHeightInput.value);
+  ytHeightValueLabel.textContent = `${pct}%`;
+  setYTHeightPct(pct);
 });
 
 providerYTInput.addEventListener('change', () => {
@@ -37,6 +46,9 @@ function openModal() {
   providerYTInput.checked    = s.providerYouTube;
   preferAudioInput.checked   = s.preferOfficialAudio;
   _updateDebounceLabel(s.searchDebounceMs);
+  const ytPct = Math.round(getYTHeightPct());
+  ytHeightInput.value = ytPct;
+  ytHeightValueLabel.textContent = `${ytPct}%`;
   modal.classList.remove('hidden');
 }
 
