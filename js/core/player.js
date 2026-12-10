@@ -42,9 +42,10 @@ export function wireQueue({ dequeueNext }) {
    REGOLA: l'ancora resta accesa anche quando l'utente mette in
    PAUSA. Se la fermassimo subito, Android toglierebbe la notifica e
    potrebbe scartare la tab a schermo spento (→ ripartenza da zero).
-   Viene fermata solo dopo _PAUSE_GRACE_MS di pausa ininterrotta.
+   Viene fermata solo dopo _PAUSE_GRACE_MS (10 min) di pausa ininterrotta:
+   tenerla accesa più a lungo costa batteria (stream audio aperto).
    ═══════════════════════════════════════════════════════════════════ */
-const _PAUSE_GRACE_MS = 30 * 60 * 1000; // 30 min di pausa → l'ancora si ferma
+const _PAUSE_GRACE_MS = 10 * 60 * 1000; // 10 min di pausa → l'ancora si ferma
 
 function _makeSilentWavURL() {
   const rate = 8000, seconds = 10, n = rate * seconds;
@@ -524,20 +525,35 @@ export function playPrev() {
    EVENTI MEDIA ELEMENT (locale)
    ═══════════════════════════════════════════════════════════════════ */
 
-let _saveTimer = null;
+let _saveTimer    = null;
+let _shownSecond = -1;
 
-mediaEl.ontimeupdate = () => {
+/** Aggiorna seekbar/tempo del locale. Al massimo 1×/s (a meno di `force`): meno repaint della barra fissa. */
+function _renderLocalProgress(force = false) {
   if (!mediaEl.duration) return;
+  const sec = Math.floor(mediaEl.currentTime);
+  if (!force && sec === _shownSecond) return;
+  _shownSecond = sec;
+
   seekSlider.value        = (mediaEl.currentTime / mediaEl.duration) * 100;
   timeCurrent.textContent = formatTime(mediaEl.currentTime);
   timeTotal.textContent   = formatTime(mediaEl.duration);
+}
 
-  _setPosition(mediaEl.duration, mediaEl.currentTime, mediaEl.playbackRate || 1);
+mediaEl.ontimeupdate = () => {
+  _renderLocalProgress();
 
+  // Salvataggio sessione: ogni 15 s (pausa/background/cambio brano salvano già per conto loro).
   if (!_saveTimer) {
-    _saveTimer = setTimeout(() => { saveState(); _saveTimer = null; }, 1000);
+    _saveTimer = setTimeout(() => { saveState(); _saveTimer = null; }, 15000);
   }
 };
+
+// La posizione della notifica NON va aggiornata a ogni timeupdate (IPC verso il
+// browser 4×/s): l'OS estrapola da solo. Basta sincronizzarla sugli eventi.
+mediaEl.onloadedmetadata = () => { _shownSecond = -1; _syncPosition(); };
+mediaEl.onseeked         = () => { _renderLocalProgress(true); _syncPosition(); };
+mediaEl.onratechange     = () => _syncPosition();
 
 // Se è attivo YouTube, play/pause del <video> nascosto sono effetti
 // collaterali del cambio brano (playYT fa mediaEl.pause()): non devono
@@ -546,6 +562,7 @@ mediaEl.onplay = () => {
   if (store.currentYTId) return;
   emit(EV.PLAYER_CHANGE, { playing: true });
   _setSessionState(true);
+  _syncPosition();
   _silentActivate();
 };
 
@@ -555,6 +572,7 @@ mediaEl.onpause = () => {
   _setSessionState(false);
   _syncPosition();
   _bindMediaSession();
+  saveState();
   _silentOnPause(); // l'ancora resta accesa per il periodo di grazia
 };
 
