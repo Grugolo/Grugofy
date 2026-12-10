@@ -9,7 +9,7 @@ Player musicale mobile-first per browser, senza backend. Riproduce file locali (
 - **Coda** — aggiungi brani con swipe (sinistra = in fondo, destra = in cima); riordino drag & drop
 - **Playlist** — salva coda o cronologia come playlist locale (localStorage); importa/esporta come .txt/.zip
 - **Player espanso** — visualizza cover/video; swipe verticale chiude, orizzontale cambia brano; long-press 2× velocità; doppio tap seek ±5/10s
-- **MediaSession** — controlli sistema (notifica Android/iOS): play/pausa, precedente, successivo, scrub (`seekto`). Silent anchor generato a runtime (WAV 10 s a livello bassissimo), mantenuto acceso anche in pausa per 30 min così la notifica non sparisce
+- **MediaSession** — controlli sistema (notifica Android/iOS): play/pausa, precedente, successivo, scrub (`seekto`). Silent anchor generato a runtime (WAV 10 s a livello bassissimo), mantenuto acceso anche in pausa per 10 min così la notifica non sparisce
 - **Shuffle / Loop** — shuffle con ordine precalcolato; loop singolo brano
 - **Persistenza sessione** — stato (coda, brano corrente, posizione) salvato in localStorage al cambio traccia, ogni ~5 s durante la riproduzione YT, in pausa e quando la pagina va in background; al reload il brano YT riprende in cue dal minuto salvato
 
