@@ -715,7 +715,12 @@ window.onYouTubeIframeAPIReady = () => {
     height: '100%',
     width:  '100%',
     videoId: '',
-    playerVars: { playsinline: 1, autoplay: 1 },
+    // Solo video: niente controlli/overlay YouTube (usiamo i nostri), niente
+    // tastiera, fullscreen, annotazioni; suggerimenti limitati allo stesso canale.
+    playerVars: {
+      playsinline: 1, autoplay: 1,
+      controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, modestbranding: 1,
+    },
     events: {
       onReady: () => {
         store.ytReady = true;
