@@ -18,9 +18,9 @@ const YT_HEIGHT_KEY = 'yt_player_height_pct';
 
 // Limiti del ridimensionamento YT: il bordo inferiore del player deve
 // restare almeno HANDLE_MARGIN_PX sopra il fondo dell'area visibile, così
-// l'handle (±10px attorno al bordo) non finisce mai sotto la barra fissa.
+// handle e riga lyrics non finiscono mai sotto la barra fissa.
 const YT_MIN_PCT       = 25;
-const HANDLE_MARGIN_PX = 24;
+const HANDLE_MARGIN_PX = 52; // handle (±10px) + riga lyrics sotto il video
 
 /* ── Ascolta eventi del bus ─────────────────────────────────────── */
 on(EV.VISUAL_UPDATE, () => updateVisual());
