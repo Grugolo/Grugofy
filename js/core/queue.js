@@ -186,8 +186,14 @@ export async function importPlaylistFromLines(name, lines) {
 
     const parts = line.split(',').map(p => p.trim());
 
-    // 1. Formato Esportato CSV (almeno 2 campi: Titolo, ID/Filename, [Durata/Cartella])
-    if (parts.length >= 2) {
+    // 1. Link YouTube (video, playlist, lista anonima watch_videos): va controllato
+    //    PRIMA del CSV, perché i link watch_videos contengono virgole.
+    if (_isYouTubeLink(line)) {
+      const items = await fetchYouTubeItemsFromUrl(line);
+      items.forEach(it => parsedItems.push({ yt: true, id: it.id, title: it.title, duration: it.duration || 0 }));
+    }
+    // 2. Formato Esportato CSV (almeno 2 campi: Titolo, ID/Filename, [Durata/Cartella])
+    else if (parts.length >= 2) {
       const [col1, col2, col3] = parts;
 
       if (/^[A-Za-z0-9_-]{11}$/.test(col2)) {
@@ -205,11 +211,6 @@ export async function importPlaylistFromLines(name, lines) {
           yt: false
         });
       }
-    }
-    // 2. URL diretto di YouTube (anche playlist intere)
-    else if (line.includes('youtube.com/') || line.includes('youtu.be/')) {
-      const items = await fetchYouTubeItemsFromUrl(line);
-      items.forEach(it => parsedItems.push({ yt: true, id: it.id, title: it.title, duration: it.duration || 0 }));
     }
     // 3. Testo semplice: ricerca automatica (con preferenza audio ufficiale)
     else {
@@ -256,7 +257,15 @@ export async function parseLinesToQueueItems(lines) {
 
     const parts = line.split(',').map(p => p.trim());
 
-    // 1. CSV: "Titolo, ytid, [durata]" — solo se col2 è un ID YouTube valido
+    // 1. Link YouTube (video, playlist, lista anonima watch_videos): prima del CSV,
+    //    perché i link watch_videos contengono virgole. Riusa il parser dei link,
+    //    che gestisce anche la paginazione delle playlist.
+    if (_isYouTubeLink(line)) {
+      results.push(...await fetchYouTubeItemsFromUrl(line));
+      continue;
+    }
+
+    // 2. CSV: "Titolo, ytid, [durata]" — solo se col2 è un ID YouTube valido
     //    (11 caratteri alfanumerici/underscore/trattino). Righe CSV per file
     //    locali ("Titolo, NomeFile.mp3") non sono gestibili qui: non abbiamo
     //    la libreria locale caricata in questo contesto, vengono ignorate.
@@ -270,14 +279,6 @@ export async function parseLinesToQueueItems(lines) {
         duration: parseInt(durationStr, 10) || 0,
         uploader: '',
       });
-      continue;
-    }
-
-    // 2. URL diretto (video singolo o playlist) — riusa il parser già
-    //    esistente per i link, che gestisce anche la paginazione playlist.
-    if (line.includes('youtube.com/') || line.includes('youtu.be/')) {
-      const items = await fetchYouTubeItemsFromUrl(line);
-      results.push(...items);
       continue;
     }
 
@@ -361,6 +362,9 @@ function _looksLikeOfficialAudio(snippet) {
 const YT_VIDEO_ID_RE    = /[?&]v=([\w-]{11})/;
 const YT_SHORT_ID_RE    = /youtu\.be\/([\w-]{11})/;
 const YT_PLAYLIST_ID_RE = /[?&]list=([\w-]+)/;
+const YT_VIDEO_IDS_RE   = /[?&]video_ids=([^&#]+)/; // lista anonima: watch_videos?video_ids=a,b,c
+
+const _isYouTubeLink = line => line.includes('youtube.com/') || line.includes('youtu.be/');
 
 /**
  * Riconosce e importa un link YouTube: video singolo o playlist intera
@@ -369,6 +373,13 @@ const YT_PLAYLIST_ID_RE = /[?&]list=([\w-]+)/;
  * @returns {Promise<Array<object>>} elementi { type:'youtube', id, title, thumb, duration, uploader }
  */
 export async function fetchYouTubeItemsFromUrl(url) {
+  // Lista anonima: gli id sono nel link stesso (separati da virgola, anche come %2C).
+  const idsParam = url.match(YT_VIDEO_IDS_RE)?.[1];
+  if (idsParam) {
+    const ids = decodeURIComponent(idsParam).split(',').map(x => x.trim()).filter(x => /^[\w-]{11}$/.test(x));
+    return _fetchVideosByIds(ids);
+  }
+
   const listId = url.match(YT_PLAYLIST_ID_RE)?.[1];
 
   if (listId) {
@@ -376,27 +387,30 @@ export async function fetchYouTubeItemsFromUrl(url) {
   }
 
   const videoId = url.match(YT_VIDEO_ID_RE)?.[1] || url.match(YT_SHORT_ID_RE)?.[1];
-  if (videoId) {
-    const item = await _fetchSingleVideo(videoId);
-    return item ? [item] : [];
-  }
+  if (videoId) return _fetchVideosByIds([videoId]);
 
   return [];
 }
 
-async function _fetchSingleVideo(videoId) {
-  const data = await fetchYT('videos', { part: 'snippet,contentDetails', id: videoId });
-  const v = data?.items?.[0];
-  if (!v) return null;
+/** Dettagli (titolo, canale, durata) di uno o più video, a blocchi da 50, nell'ordine richiesto. */
+async function _fetchVideosByIds(ids) {
+  const byId = new Map();
 
-  return {
-    type:     'youtube',
-    id:       v.id,
-    title:    v.snippet.title,
-    thumb:    v.snippet.thumbnails?.medium?.url || '',
-    duration: parseISO8601(v.contentDetails.duration),
-    uploader: v.snippet.channelTitle || 'YouTube',
-  };
+  for (let i = 0; i < ids.length; i += 50) {
+    const data = await fetchYT('videos', { part: 'snippet,contentDetails', id: ids.slice(i, i + 50).join(',') });
+    for (const v of data?.items || []) {
+      byId.set(v.id, {
+        type:     'youtube',
+        id:       v.id,
+        title:    v.snippet.title,
+        thumb:    v.snippet.thumbnails?.medium?.url || '',
+        duration: parseISO8601(v.contentDetails.duration),
+        uploader: v.snippet.channelTitle || 'YouTube',
+      });
+    }
+  }
+
+  return ids.map(id => byId.get(id)).filter(Boolean); // video rimossi/privati: saltati
 }
 
 /** Scarica tutte le pagine di una playlist (50 item a chiamata) e le durate. */
@@ -450,20 +464,37 @@ function _serialize(item) {
   return { n: item.file.name, f: item.folder };
 }
 
-/* ── Calcolo durata totale coda ─────────────────────────────────── */
-export function queueTotalSeconds() {
-  return store.queue.reduce((acc, item) => {
-    if (item?.type === 'youtube') return acc + (item.duration || 0);
-    const idx = store.playlist.indexOf(item);
-    if (idx !== -1) {
-      const durEl = document.getElementById(`dur-${idx}`);
-      if (durEl) {
-        const [m, s] = (durEl.textContent || '').split(':').map(Number);
-        if (!isNaN(m) && !isNaN(s)) return acc + m * 60 + s;
-      }
-    }
-    return acc;
-  }, 0);
+/* ── Totali coda ─────────────────────────────────────────────────
+   `unknown` = quanti elementi non hanno (ancora) una durata nota.     */
+export function queueTotals() {
+  let seconds = 0, unknown = 0;
+  for (const item of store.queue) {
+    if (item.duration > 0) seconds += item.duration; else unknown++;
+  }
+  return { count: store.queue.length, seconds, unknown };
+}
+
+/* ── Link condivisibile: lista anonima di video id (solo brani YouTube) ── */
+const YT_ANON_LIST_MAX = 50; // limite di watch_videos
+
+export async function copyQueueLink() {
+  const ids = store.queue.filter(it => it.type === 'youtube').map(it => it.id);
+  if (!ids.length) { showToast('Nessun brano YouTube in coda'); return; }
+
+  const used = ids.slice(0, YT_ANON_LIST_MAX);
+  const url  = `https://www.youtube.com/watch_videos?video_ids=${used.join(',')}`;
+
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    showToast('Copia negli appunti non riuscita');
+    return;
+  }
+
+  const skipped = store.queue.length - used.length;
+  showToast(skipped > 0
+    ? `Link copiato (${used.length} brani, ${skipped} esclusi: locali o oltre ${YT_ANON_LIST_MAX})`
+    : `Link copiato (${used.length} brani)`);
 }
 
 /* ── Esporta tutte le playlist salvate in un archivio .ZIP ──────── */
