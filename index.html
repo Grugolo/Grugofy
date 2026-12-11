@@ -24,9 +24,10 @@
 
   <section id="queueSection" hidden>
     <div class="section-header">
-      <span class="section-title" id="queueSectionTitle" style="cursor:pointer;user-select:none;">CODA</span>
+      <span class="section-title" id="queueSectionTitle" style="cursor:pointer;user-select:none;">CODA <small id="queueStats"></small></span>
       <div style="display:flex;gap:8px;align-items:center;">
         <button id="clearQueueBtn"  class="pill-btn pill-btn--danger" aria-label="Svuota coda">✕</button>
+        <button id="shareQueueBtn"  class="pill-btn" aria-label="Copia link della coda">LINK</button>
         <button id="saveQueueBtn"   class="pill-btn">SALVA CODA</button>
       </div>
     </div>
@@ -147,11 +148,16 @@
       </div>
 
       <div class="settings-row settings-row--switch">
+        <label for="settingLyrics">Lyrics sincronizzati</label>
+        <input type="checkbox" id="settingLyrics" class="settings-switch">
+      </div>
+
+      <div class="settings-row settings-row--switch">
         <label for="settingPreferOfficialAudio">Privilegia audio ufficiale nelle ricerche automatiche</label>
         <input type="checkbox" id="settingPreferOfficialAudio" class="settings-switch">
       </div>
       <p class="settings-hint">Quando una riga importata è solo testo (nessun link o ID), viene cercata su YouTube: se attivo, tra i primi risultati si preferisce un canale "Topic" o un titolo con "official audio".</p>
-      <p class="settings-credits">Grugofy · <a href="https://github.com/Grugolo/Grugofy" target="_blank" rel="noopener">GitHub</a></p>
+      <p class="settings-credits">Grugofy · <a href="https://github.com/USERNAME/Grugofy" target="_blank" rel="noopener">GitHub</a></p>
     </div>
   </div>
 </div>
