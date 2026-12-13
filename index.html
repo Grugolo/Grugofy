@@ -81,11 +81,20 @@
 <!-- Player espanso -->
 <div id="expandedPlayer">
   <div id="visualContainer"></div>
+  <div id="visualResizeHandle" class="resize-handle" aria-label="Ridimensiona riquadro"></div>
   <div id="ytWrapper">
     <div id="ytPlayerEl"></div>
-    <div id="lyricsLine" class="hidden"></div>
-    <div id="ytResizeHandle" aria-label="Ridimensiona player YouTube"></div>
+    <div id="ytResizeHandle" class="resize-handle" aria-label="Ridimensiona player YouTube"></div>
   </div>
+  <button id="btnShareTrack" type="button" aria-label="Copia/condividi link del brano" hidden>LINK</button>
+  <div id="suggestions" hidden>
+    <div class="sugg-tabs">
+      <button type="button" class="sugg-tab active" data-mode="channel">Stesso canale</button>
+      <button type="button" class="sugg-tab" data-mode="similar">Simili</button>
+    </div>
+    <div id="suggList"></div>
+  </div>
+  <div id="lyricsLine" class="hidden"></div>
 </div>
 
 <!-- Input file nascosto, riusato dalla modale import -->
@@ -135,7 +144,7 @@
       </div>
 
       <div class="settings-row">
-        <label for="settingYTHeight">Altezza player YouTube (aperto)</label>
+        <label for="settingYTHeight">Altezza riquadro video/copertina (aperto)</label>
         <div class="settings-row-control">
           <input type="range" id="settingYTHeight" min="25" max="95" step="1">
           <span id="settingYTHeightValue" class="settings-value"></span>
