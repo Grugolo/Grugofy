@@ -16,6 +16,7 @@ export const EV = {
   VISUAL_UPDATE: 'visual:update',
   YT_PLAYING:    'yt:playing',
   YT_STOPPED:    'yt:stopped',
+  EXPANDED_TOGGLE: 'expanded:toggle', // player espanso aperto/chiuso ({ open })
   QUEUE_CHANGE:  'queue:change',   // aggiorna coda/playlist UI
   STATE_CHANGE:  'state:change',   // patch generico sullo store (vedi store.setState)
 };
