@@ -305,6 +305,7 @@ export function playLocal(idx, { addHistory = true, fromBack = false } = {}) {
   store.ytStartAt     = 0;
   store.currentIdx    = idx;
   store.lastManualIdx = idx;
+  mediaEl.playbackRate = 1;
 
   _ytStop();
   stopYTSeekPoll();
@@ -367,6 +368,7 @@ export function playYT(item, { startSeconds = 0, cue = false } = {}) {
   store.currentYTItem = { ...item };
   store.currentIdx    = -1;
   store.ytStartAt     = startSeconds;
+  setPlaybackRate(1);
 
   const dur = item.duration || 0;
   titleEl.textContent     = item.title;
@@ -437,6 +439,28 @@ export function pause() {
 
 export function togglePlay() {
   if (_isPlayingNow()) pause(); else play();
+}
+
+/** Salta avanti/indietro di `sec` secondi (locale e YouTube). */
+export function seekBy(sec) {
+  let dur = Infinity;
+  if (store.currentYTId) {
+    try { dur = store.ytPlayer.getDuration() || Infinity; } catch (_) {}
+  } else {
+    dur = mediaEl.duration || Infinity;
+  }
+  _seekToSeconds(Math.min(dur, _currentPosition() + sec));
+}
+
+/** Velocità di riproduzione (locale e YouTube). */
+export function setPlaybackRate(rate) {
+  if (store.currentYTId) {
+    if (store.ytReady && store.ytPlayer) {
+      try { store.ytPlayer.setPlaybackRate(rate); } catch (_) {}
+    }
+  } else {
+    mediaEl.playbackRate = rate;
+  }
 }
 
 export function seek(pct) {
