@@ -8,6 +8,7 @@
 import { store }     from '../core/store.js';
 import { on, EV }    from '../core/events.js';
 import { mediaEl }   from '../core/player.js';
+import { getSetting } from '../core/settings.js';
 
 const LRCLIB_BASE = 'https://lrclib.net/api';
 
@@ -31,6 +32,7 @@ function _trackKey() {
 }
 
 async function _onTrackChanged() {
+  if (!getSetting('lyricsEnabled')) return; // disattivati: nessun fetch, nessun poll
   const key = _trackKey();
   if (key === _loadedKey) return; // stesso brano (play/pausa/buffering): niente nuovo fetch
   _loadedKey = key;
@@ -54,6 +56,20 @@ async function _onTrackChanged() {
 
   _showLyrics();
   _startPoll();
+}
+
+/** Applica subito il cambio dell'impostazione "lyrics" (chiamata dalle impostazioni). */
+export function applyLyricsSetting() {
+  if (getSetting('lyricsEnabled')) {
+    _loadedKey = null;
+    _onTrackChanged();
+  } else {
+    _fetchToken++;
+    _loadedKey = null;
+    _stopPoll();
+    _currentLines = null;
+    _hideLyrics();
+  }
 }
 
 /* ── Costruzione query in base a locale/YouTube ─────────────────── */

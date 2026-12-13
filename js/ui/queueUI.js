@@ -4,7 +4,7 @@
 import { store }       from '../core/store.js';
 import { escHtml }     from '../utils.js';
 import {
-  removeFromQueue, reorderQueue, clearQueue,
+  removeFromQueue, reorderQueue, clearQueue, queueTotals, copyQueueLink,
   loadPlaylists,
   saveQueueAsPlaylist,
   saveHistoryAsPlaylist,
@@ -17,6 +17,7 @@ import {
 const queueListEl    = document.getElementById('queueList');
 const playlistListEl = document.getElementById('playlistList');
 const queueSection   = document.getElementById('queueSection');
+const queueStatsEl   = document.getElementById('queueStats');
 
 /* ═══════════════════════════════════════════════════════════════════
    CODA
@@ -25,6 +26,7 @@ const queueSection   = document.getElementById('queueSection');
 export function renderQueue() {
   queueListEl.innerHTML = '';
   queueSection.hidden   = store.queue.length === 0;
+  _renderQueueStats();
 
   store.queue.forEach((item, i) => {
     const div   = document.createElement('div');
@@ -50,6 +52,21 @@ export function renderQueue() {
     div.querySelector('[data-down]').onclick = () => reorderQueue(i, i + 1);
     queueListEl.appendChild(div);
   });
+}
+
+/** "· 12 brani · 48:12" (con "+" se di qualche brano la durata non è ancora nota). */
+function _renderQueueStats() {
+  const { count, seconds, unknown } = queueTotals();
+  if (!count) { queueStatsEl.textContent = ''; return; }
+
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const time = h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    : `${m}:${String(s).padStart(2, '0')}`;
+
+  queueStatsEl.textContent = `· ${count} ${count === 1 ? 'brano' : 'brani'} · ${time}${unknown ? '+' : ''}`;
 }
 
 /* ── Drag & drop touch ──────────────────────────────────────────── */
@@ -105,6 +122,8 @@ document.getElementById('clearQueueBtn').onclick = () => {
     clearQueue();
   }
 };
+
+document.getElementById('shareQueueBtn').onclick = () => copyQueueLink();
 
 document.getElementById('exportAllPlaylistsBtn').onclick = () => {
   exportAllPlaylists();

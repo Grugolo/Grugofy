@@ -385,6 +385,7 @@ function _extractDuration(file, idx) {
     a.preload = 'metadata';
     a.onloadedmetadata = () => {
       if (isFinite(a.duration)) {
+        if (store.playlist[idx]) store.playlist[idx].duration = a.duration;
         const m  = Math.floor(a.duration / 60);
         const s  = String(Math.floor(a.duration % 60)).padStart(2, '0');
         const el = document.getElementById(`dur-${idx}`);

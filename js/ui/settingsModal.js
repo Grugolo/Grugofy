@@ -3,6 +3,7 @@
 
 import { getAllSettings, setSettings } from '../core/settings.js';
 import { getYTHeightPct, setYTHeightPct } from './expandedPlayer.js';
+import { applyLyricsSetting }             from '../modules/lyrics.js';
 
 const modal    = document.getElementById('settingsModal');
 const backdrop = document.getElementById('settingsModalBackdrop');
@@ -13,6 +14,7 @@ const debounceInput      = document.getElementById('settingSearchDebounce');
 const debounceValueLabel = document.getElementById('settingSearchDebounceValue');
 const ytHeightInput      = document.getElementById('settingYTHeight');
 const ytHeightValueLabel = document.getElementById('settingYTHeightValue');
+const lyricsInput        = document.getElementById('settingLyrics');
 const providerYTInput    = document.getElementById('settingProviderYouTube');
 const preferAudioInput   = document.getElementById('settingPreferOfficialAudio');
 
@@ -32,6 +34,11 @@ ytHeightInput.addEventListener('input', () => {
   setYTHeightPct(pct);
 });
 
+lyricsInput.addEventListener('change', () => {
+  setSettings({ lyricsEnabled: lyricsInput.checked });
+  applyLyricsSetting();
+});
+
 providerYTInput.addEventListener('change', () => {
   setSettings({ providerYouTube: providerYTInput.checked });
 });
@@ -44,6 +51,7 @@ function openModal() {
   const s = getAllSettings();
   debounceInput.value        = s.searchDebounceMs;
   providerYTInput.checked    = s.providerYouTube;
+  lyricsInput.checked        = s.lyricsEnabled;
   preferAudioInput.checked   = s.preferOfficialAudio;
   _updateDebounceLabel(s.searchDebounceMs);
   const ytPct = Math.round(getYTHeightPct());
