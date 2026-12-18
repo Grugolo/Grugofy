@@ -60,7 +60,7 @@ async function _search(q) {
     const searchData = await fetchYT('search', {
       part: 'snippet',
       type: 'video',
-      maxResults: 6,
+      maxResults: 20,
       q,
     });
 
