@@ -7,6 +7,10 @@ const SETTINGS_KEY = 'grugofy_settings';
 const DEFAULTS = {
   searchDebounceMs:  600,   // ritardo prima di avviare la ricerca durante la digitazione
   providerYouTube:   true,  // abilita/disabilita il provider YouTube (unico per ora)
+  playbackRate:      1,     // velocità scelta col chip nell'expanded (vale per ogni brano)
+  holdRate:          2,     // velocità durante il long-press sul terzo destro del riquadro
+  suggestChannel:    true,  // suggeriti: stesso canale (≈3 unità quota)
+  suggestSimilar:    true,  // suggeriti: simili via ricerca (100 unità quota per brano)
   lyricsEnabled:     true,  // lyrics sincronizzati (fetch + poll); disattivati = nessun costo
   preferOfficialAudio: true, // nella selezione automatica per query, privilegia audio ufficiale (Topic / "official audio")
 };
