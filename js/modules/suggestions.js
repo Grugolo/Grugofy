@@ -9,6 +9,7 @@
 // Si carica solo a player aperto e con un brano YouTube in riproduzione.
 
 import { store }                        from '../core/store.js';
+import { getSetting }                   from '../core/settings.js';
 import { on, EV }                       from '../core/events.js';
 import { fetchYT, fetchDurations }      from './ytApi.js';
 import { makeTrackEl }                  from './localFiles.js';
@@ -16,6 +17,7 @@ import { decodeHtml }                   from '../utils.js';
 
 const panel   = document.getElementById('suggestions');
 const listEl  = document.getElementById('suggList');
+const tabsEl  = panel.querySelector('.sugg-tabs');
 const tabs    = [...panel.querySelectorAll('.sugg-tab')];
 const expanded = document.getElementById('expandedPlayer');
 
@@ -36,10 +38,31 @@ tabs.forEach(tab => tab.addEventListener('click', () => {
   refresh();
 }));
 
+/** Schede abilitate nelle impostazioni (nell'ordine in cui compaiono). */
+function _enabledModes() {
+  const modes = [];
+  if (getSetting('suggestChannel')) modes.push('channel');
+  if (getSetting('suggestSimilar')) modes.push('similar');
+  return modes;
+}
+
+/** Chiamata dalle impostazioni quando cambiano gli interruttori. */
+export function applySuggestionsSettings() {
+  _renderedKey = null;
+  _loadingKey  = null;
+  refresh();
+}
+
 async function refresh() {
-  const id = store.currentYTId;
-  panel.hidden = !(id && expanded.classList.contains('open'));
+  const modes = _enabledModes();
+  const id    = store.currentYTId;
+  panel.hidden = !(modes.length && id && expanded.classList.contains('open'));
   if (panel.hidden) return;
+
+  // Con una sola fonte attiva le schede spariscono; la scheda corrente deve essere tra quelle attive.
+  if (!modes.includes(_mode)) _mode = modes[0];
+  tabsEl.hidden = modes.length < 2;
+  tabs.forEach(t => { t.hidden = !modes.includes(t.dataset.mode); t.classList.toggle('active', t.dataset.mode === _mode); });
 
   const mode = _mode;
   const key  = `${mode}:${id}`;
