@@ -4,7 +4,7 @@
 // (wirePlayback) ed event bus (QUEUE_CHANGE).
 
 import { store }        from './store.js';
-import { showToast, parseISO8601 } from '../utils.js';
+import { showToast, parseISO8601, shareOrCopy } from '../utils.js';
 import { saveState }    from './persist.js';
 import { emit, EV }     from './events.js';
 import { fetchYT, fetchDurations } from '../modules/ytApi.js';
@@ -503,20 +503,16 @@ export async function copyQueueLink() {
   const ids = store.queue.filter(it => it.type === 'youtube').map(it => it.id);
   if (!ids.length) { showToast('Nessun brano YouTube in coda'); return; }
 
-  const used = ids.slice(0, YT_ANON_LIST_MAX);
-  const url  = `https://www.youtube.com/watch_videos?video_ids=${used.join(',')}`;
-
-  try {
-    await navigator.clipboard.writeText(url);
-  } catch {
-    showToast('Copia negli appunti non riuscita');
-    return;
-  }
-
+  const used    = ids.slice(0, YT_ANON_LIST_MAX);
   const skipped = store.queue.length - used.length;
-  showToast(skipped > 0
-    ? `Link copiato (${used.length} brani, ${skipped} esclusi: locali o oltre ${YT_ANON_LIST_MAX})`
-    : `Link copiato (${used.length} brani)`);
+  const note    = skipped > 0 ? `${skipped} esclusi: locali o oltre ${YT_ANON_LIST_MAX}` : '';
+
+  const res = await shareOrCopy({
+    title: 'Coda Grugofy',
+    url: `https://www.youtube.com/watch_videos?video_ids=${used.join(',')}`,
+    copiedMessage: `Link copiato (${used.length} brani${note ? ', ' + note : ''})`,
+  });
+  if (res === 'shared' && note) showToast(`Condivisi ${used.length} brani (${note})`);
 }
 
 /* ── Esporta tutte le playlist salvate in un archivio .ZIP ──────── */
