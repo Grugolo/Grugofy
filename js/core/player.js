@@ -5,6 +5,7 @@ import { store }                from './store.js';
 import { formatTime }           from '../utils.js';
 import { emit, EV }             from './events.js';
 import { saveState }            from './persist.js';
+import { getSetting, setSettings } from './settings.js';
 
 export const mediaEl = document.getElementById('mediaEl');
 
@@ -183,7 +184,7 @@ function _setPosition(duration, position, rate = 1) {
 function _syncPosition() {
   if (store.currentYTId) {
     if (!store.ytReady || !store.ytPlayer) return;
-    try { _setPosition(store.ytPlayer.getDuration(), store.ytPlayer.getCurrentTime()); } catch (_) {}
+    try { _setPosition(store.ytPlayer.getDuration(), store.ytPlayer.getCurrentTime(), _ytRate()); } catch (_) {}
   } else if (mediaEl.duration > 0) {
     _setPosition(mediaEl.duration, mediaEl.currentTime, mediaEl.playbackRate || 1);
   }
@@ -262,7 +263,7 @@ export function startYTSeekPoll() {
         seekSlider.value        = (cur / dur) * 100;
         timeCurrent.textContent = formatTime(cur);
         timeTotal.textContent   = formatTime(dur);
-        _setPosition(dur, cur);
+        _setPosition(dur, cur, _ytRate());
 
         // Durata non nota all'avvio: ora la conosciamo (serve a cronologia/persistenza).
         if (store.currentYTItem && !store.currentYTItem.duration) {
@@ -305,7 +306,8 @@ export function playLocal(idx, { addHistory = true, fromBack = false } = {}) {
   store.ytStartAt     = 0;
   store.currentIdx    = idx;
   store.lastManualIdx = idx;
-  mediaEl.playbackRate = 1;
+  mediaEl.defaultPlaybackRate = _preferredRate(); // il load() qui sotto la riapplica
+  mediaEl.playbackRate        = _preferredRate();
 
   _ytStop();
   stopYTSeekPoll();
@@ -368,7 +370,7 @@ export function playYT(item, { startSeconds = 0, cue = false } = {}) {
   store.currentYTItem = { ...item };
   store.currentIdx    = -1;
   store.ytStartAt     = startSeconds;
-  setPlaybackRate(1);
+  setPlaybackRate(_preferredRate());
 
   const dur = item.duration || 0;
   titleEl.textContent     = item.title;
@@ -452,7 +454,24 @@ export function seekBy(sec) {
   _seekToSeconds(Math.min(dur, _currentPosition() + sec));
 }
 
-/** Velocità di riproduzione (locale e YouTube). */
+/** Velocità scelta dall'utente (chip nell'expanded), riapplicata a ogni brano. */
+function _preferredRate() {
+  return getSetting('playbackRate') || 1;
+}
+
+/** Imposta e memorizza la velocità preferita (locale e YouTube). */
+export function setPreferredRate(rate) {
+  setSettings({ playbackRate: rate });
+  mediaEl.defaultPlaybackRate = rate; // il load() di un nuovo brano ripristina questo valore
+  setPlaybackRate(rate);
+}
+
+/** Velocità corrente del player YT (1 se non disponibile). */
+function _ytRate() {
+  try { return store.ytPlayer.getPlaybackRate() || 1; } catch (_) { return 1; }
+}
+
+/** Velocità di riproduzione temporanea (es. long-press); non viene memorizzata. */
 export function setPlaybackRate(rate) {
   if (store.currentYTId) {
     if (store.ytReady && store.ytPlayer) {
@@ -766,6 +785,7 @@ window.onYouTubeIframeAPIReady = () => {
           _silentActivate();
           _watchdogStop();
           _hideYTStuckMessage();
+          if (_ytRate() !== _preferredRate()) setPlaybackRate(_preferredRate());
           _setSessionState(true);
           _syncPosition();
           _bindMediaSession();
