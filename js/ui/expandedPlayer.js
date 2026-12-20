@@ -5,23 +5,28 @@
 
 import { store }                 from '../core/store.js';
 import { on, emit, EV }          from '../core/events.js';
-import { mediaEl, togglePlay, seekBy, setPlaybackRate } from '../core/player.js';
-import { showToast }             from '../utils.js';
+import { mediaEl, togglePlay, seekBy, setPlaybackRate, setPreferredRate } from '../core/player.js';
+import { getSetting }            from '../core/settings.js';
+import { showToast, shareOrCopy } from '../utils.js';
 
 /* ── DOM refs ───────────────────────────────────────────────────── */
 const expandedEl    = document.getElementById('expandedPlayer');
 const visualEl      = document.getElementById('visualContainer');
 const ytWrapperEl   = document.getElementById('ytWrapper');
 const shareBtn     = document.getElementById('btnShareTrack');
+const speedBtn     = document.getElementById('btnSpeed');
 const playerBarEl   = document.getElementById('playerBar');
 
 const YT_HEIGHT_KEY = 'yt_player_height_pct';
 
-// Limiti del ridimensionamento YT: il bordo inferiore del player deve
-// restare almeno HANDLE_MARGIN_PX sopra il fondo dell'area visibile, così
-// handle e riga lyrics non finiscono mai sotto la barra fissa.
+// Limiti del ridimensionamento: sotto il riquadro restano sempre visibili
+// la striscia lyrics (se attivi) e la maniglia (20px) con un po' d'aria.
+// LYRICS_STRIP_PX deve coincidere col default di --lyrics-strip in style.css.
 const YT_MIN_PCT       = 25;
-const HANDLE_MARGIN_PX = 52; // handle (±10px) + riga lyrics sotto il video
+const LYRICS_STRIP_PX  = 28;
+const HANDLE_BLOCK_PX  = 36;
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2]; // valori accettati anche dal player YouTube
 
 /* ── Ascolta eventi del bus ─────────────────────────────────────── */
 on(EV.VISUAL_UPDATE, () => updateVisual());
@@ -122,22 +127,27 @@ function _setupSwipeNavigation() {
 /* ── Link del brano YouTube in riproduzione ─────────────────────────
    Sostituisce il pulsante nativo del player (ora l'iframe non riceve click).
    Su telefono apre il foglio di condivisione, su PC copia negli appunti.   */
-shareBtn.onclick = async () => {
+shareBtn.onclick = () => {
   const id = store.currentYTId;
   if (!id) return;
-  const url = `https://www.youtube.com/watch?v=${id}`;
-
-  try {
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      await navigator.share({ title: store.currentYTItem?.title || 'YouTube', url });
-    } else {
-      await navigator.clipboard.writeText(url);
-      showToast('Link copiato');
-    }
-  } catch (err) {
-    if (err?.name !== 'AbortError') showToast('Copia/condivisione non riuscita'); // AbortError = utente ha annullato
-  }
+  shareOrCopy({
+    title: store.currentYTItem?.title || 'YouTube',
+    url:   `https://www.youtube.com/watch?v=${id}`,
+  });
 };
+
+/* ── Velocità di riproduzione: chip che scorre i valori, resta per ogni brano ── */
+function _renderSpeed() {
+  speedBtn.textContent = `${getSetting('playbackRate') || 1}x`;
+}
+
+speedBtn.onclick = () => {
+  const cur  = getSetting('playbackRate') || 1;
+  const next = SPEEDS[(SPEEDS.indexOf(cur) + 1) % SPEEDS.length] ?? 1; // indexOf -1 → primo valore utile
+  setPreferredRate(next);
+  _renderSpeed();
+};
+_renderSpeed();
 
 /* ── Gesti: long-press 2x, doppio tap seek (+10 / -5 s), tap play/pausa ──
    Stessi gesti sul visual locale e sul player YouTube (l'iframe non cattura
@@ -165,8 +175,9 @@ function _attachGestures(el) {
     isLongPress    = false;
     longPressTimer = setTimeout(() => {
       isLongPress = true;
-      setPlaybackRate(2.0);
-      showToast('⏩ 2x');
+      const hold = getSetting('holdRate') || 2;
+      setPlaybackRate(hold);
+      showToast(`⏩ ${hold}x`);
       if (navigator.vibrate) navigator.vibrate(20);
     }, LONG_PRESS);
   }, { passive: true });
@@ -174,7 +185,7 @@ function _attachGestures(el) {
   el.addEventListener('touchend', () => {
     clearTimeout(longPressTimer);
     if (isLongPress) {
-      setPlaybackRate(1.0);
+      setPlaybackRate(getSetting('playbackRate') || 1);
       isLongPress   = false;
       suppressUntil = Date.now() + 400;
     }
@@ -207,7 +218,7 @@ function _setupPlayerBarSync() {
   const sync = () => {
     const h = playerBarEl.offsetHeight;
     if (h > 0) document.documentElement.style.setProperty('--player-h', `${h}px`);
-    _applyStoredYTHeight(); // l'area utile è cambiata: riclamp
+    refreshLayout(); // l'area utile è cambiata: riclamp
   };
 
   if ('ResizeObserver' in window) {
@@ -248,10 +259,20 @@ function _setupYTResize() {
   });
 }
 
-/** Massimo consentito (%): lascia HANDLE_MARGIN_PX liberi sotto il player. */
+function _stripPx() {
+  return getSetting('lyricsEnabled') ? LYRICS_STRIP_PX : 0;
+}
+
+/** Massimo consentito (%): lascia sotto il riquadro la striscia lyrics + la maniglia. */
 function _maxPct() {
   const h = expandedEl.offsetHeight || 1;
-  return Math.max(YT_MIN_PCT, ((h - HANDLE_MARGIN_PX) / h) * 100);
+  return Math.max(YT_MIN_PCT, ((h - HANDLE_BLOCK_PX - _stripPx()) / h) * 100);
+}
+
+/** Riapplica striscia lyrics e altezza del riquadro (da chiamare se cambiano impostazioni o area utile). */
+export function refreshLayout() {
+  expandedEl.style.setProperty('--lyrics-strip', `${_stripPx()}px`);
+  _applyStoredYTHeight();
 }
 
 function _clampPct(pct) {
