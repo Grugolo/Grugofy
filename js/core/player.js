@@ -215,7 +215,7 @@ function _mediaSessionLocal(track, title) {
   navigator.mediaSession.metadata = new MediaMetadata({
     title,
     artist:  track.folder.split('/').pop(),
-    artwork: [{ src: track.cover || 'https://placehold.co/512x512', sizes: '512x512', type: 'image/png' }],
+    artwork: [{ src: track.cover || 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
   });
   _setSessionState(true);
   _bindMediaSession();
