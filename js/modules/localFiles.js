@@ -174,9 +174,8 @@ export function makeTrackEl(item, path, idx, isYT = false) {
   cover.id = `cov-${idx}`;
 
   if (isYT) {
-    cover.innerHTML = item.thumb
-      ? `<img src="${item.thumb}" alt="">`
-      : '▶️';
+    if (typeof item.thumb === 'string' && item.thumb.startsWith('https://')) cover.append(_coverImg(item.thumb));
+    else cover.textContent = '▶️';
   }
 
   const title    = isYT ? decodeHtml(item.title)  : item.name.replace(/\.[^/.]+$/, '').replaceAll('_', ' ') ;
@@ -241,8 +240,8 @@ export function makeTrackEl(item, path, idx, isYT = false) {
 
   el.append(cover, info, addBtn);
 
-  // Click su track-info → riproduci
-  el.querySelector('.track-info').addEventListener('click', () => {
+  // Click sulla riga (copertina inclusa) → riproduci. Il pulsante "+" ferma la propagazione.
+  el.addEventListener('click', () => {
     if (isYT) {
       import('./youtube.js').then(m => m.playYTItem(item));
     } else {
@@ -356,9 +355,17 @@ function _videoCover(file, idx) {
   });
 }
 
+/** Crea l'<img> della copertina impostando src via DOM (niente HTML costruito da stringhe). */
+function _coverImg(url) {
+  const img = new Image();
+  img.alt = '';
+  img.src = url;
+  return img;
+}
+
 function _setCoverEl(id, url) {
   const el = document.getElementById(id);
-  if (el) el.innerHTML = `<img src="${url}" alt="">`;
+  if (el) el.replaceChildren(_coverImg(url));
 }
 
 /* ═══════════════════════════════════════════════════════════════════
