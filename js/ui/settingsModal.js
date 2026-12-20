@@ -2,8 +2,9 @@
 // Modale "⚙": preferenze utente persistenti (vedi core/settings.js).
 
 import { getAllSettings, setSettings } from '../core/settings.js';
-import { getYTHeightPct, setYTHeightPct } from './expandedPlayer.js';
+import { getYTHeightPct, setYTHeightPct, refreshLayout } from './expandedPlayer.js';
 import { applyLyricsSetting }             from '../modules/lyrics.js';
+import { applySuggestionsSettings }       from '../modules/suggestions.js';
 
 const modal    = document.getElementById('settingsModal');
 const backdrop = document.getElementById('settingsModalBackdrop');
@@ -15,6 +16,10 @@ const debounceValueLabel = document.getElementById('settingSearchDebounceValue')
 const ytHeightInput      = document.getElementById('settingYTHeight');
 const ytHeightValueLabel = document.getElementById('settingYTHeightValue');
 const lyricsInput        = document.getElementById('settingLyrics');
+const holdRateInput      = document.getElementById('settingHoldRate');
+const holdRateLabel      = document.getElementById('settingHoldRateValue');
+const suggChannelInput   = document.getElementById('settingSuggestChannel');
+const suggSimilarInput   = document.getElementById('settingSuggestSimilar');
 const providerYTInput    = document.getElementById('settingProviderYouTube');
 const preferAudioInput   = document.getElementById('settingPreferOfficialAudio');
 
@@ -37,6 +42,23 @@ ytHeightInput.addEventListener('input', () => {
 lyricsInput.addEventListener('change', () => {
   setSettings({ lyricsEnabled: lyricsInput.checked });
   applyLyricsSetting();
+  refreshLayout(); // la striscia lyrics sotto il riquadro appare/scompare
+});
+
+holdRateInput.addEventListener('input', () => {
+  const rate = Number(holdRateInput.value);
+  holdRateLabel.textContent = `${rate}x`;
+  setSettings({ holdRate: rate });
+});
+
+suggChannelInput.addEventListener('change', () => {
+  setSettings({ suggestChannel: suggChannelInput.checked });
+  applySuggestionsSettings();
+});
+
+suggSimilarInput.addEventListener('change', () => {
+  setSettings({ suggestSimilar: suggSimilarInput.checked });
+  applySuggestionsSettings();
 });
 
 providerYTInput.addEventListener('change', () => {
@@ -52,6 +74,10 @@ function openModal() {
   debounceInput.value        = s.searchDebounceMs;
   providerYTInput.checked    = s.providerYouTube;
   lyricsInput.checked        = s.lyricsEnabled;
+  holdRateInput.value        = s.holdRate;
+  holdRateLabel.textContent  = `${s.holdRate}x`;
+  suggChannelInput.checked   = s.suggestChannel;
+  suggSimilarInput.checked   = s.suggestSimilar;
   preferAudioInput.checked   = s.preferOfficialAudio;
   _updateDebounceLabel(s.searchDebounceMs);
   const ytPct = Math.round(getYTHeightPct());
