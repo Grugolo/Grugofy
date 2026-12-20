@@ -70,3 +70,23 @@ export function fmtDateShort(d) {
   const gg = dt.getDate();
   return `'${yy}/${mm}/${gg}`;
 }
+
+/**
+ * Condivide un link: su telefono apre il menu di condivisione di sistema,
+ * su PC lo copia negli appunti.
+ * @returns {Promise<'shared'|'copied'|null>} null = annullato o non riuscito
+ */
+export async function shareOrCopy({ title, url, copiedMessage = 'Link copiato' }) {
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      await navigator.share({ title, url });
+      return 'shared';
+    }
+    await navigator.clipboard.writeText(url);
+    showToast(copiedMessage);
+    return 'copied';
+  } catch (err) {
+    if (err?.name !== 'AbortError') showToast('Copia/condivisione non riuscita'); // AbortError = utente ha annullato
+    return null;
+  }
+}
