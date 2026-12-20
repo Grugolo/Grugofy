@@ -84,7 +84,7 @@ export function updateVisual() {
   } else {
     mediaEl.style.display = 'none';
     const img = document.createElement('img');
-    img.src = track.cover || 'https://placehold.co/512x512';
+    img.src = track.cover || 'icons/icon-512.png';
     img.alt = '';
     img.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:12px;';
     visualEl.appendChild(img);
