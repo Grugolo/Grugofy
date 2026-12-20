@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Grugofy</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192-b.png">
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icons/icon-192-b.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
@@ -87,6 +87,7 @@
     <div id="ytPlayerEl"></div>
     <div id="ytResizeHandle" class="resize-handle" aria-label="Ridimensiona player YouTube"></div>
   </div>
+  <button id="btnSpeed" type="button" aria-label="Velocità di riproduzione">1x</button>
   <button id="btnShareTrack" type="button" aria-label="Copia/condividi link del brano" hidden>LINK</button>
   <div id="suggestions" hidden>
     <div class="sugg-tabs">
@@ -151,6 +152,25 @@
           <span id="settingYTHeightValue" class="settings-value"></span>
         </div>
       </div>
+
+      <div class="settings-row">
+        <label for="settingHoldRate">Velocità col tocco prolungato</label>
+        <div class="settings-row-control">
+          <input type="range" id="settingHoldRate" min="1.25" max="2" step="0.25">
+          <span id="settingHoldRateValue" class="settings-value"></span>
+        </div>
+      </div>
+
+      <div class="settings-row settings-row--switch">
+        <label for="settingSuggestChannel">Suggeriti: stesso canale</label>
+        <input type="checkbox" id="settingSuggestChannel" class="settings-switch">
+      </div>
+
+      <div class="settings-row settings-row--switch">
+        <label for="settingSuggestSimilar">Suggeriti: simili</label>
+        <input type="checkbox" id="settingSuggestSimilar" class="settings-switch">
+      </div>
+      <p class="settings-hint">I suggeriti "simili" usano la ricerca YouTube: ogni brano costa 100 unità di quota (contro circa 3 per "stesso canale").</p>
 
       <div class="settings-row settings-row--switch">
         <label for="settingProviderYouTube">Provider: YouTube</label>
