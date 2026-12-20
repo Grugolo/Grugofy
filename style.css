@@ -668,8 +668,9 @@ body.dragging-files::after {
   touch-action: none;
 }
 
+/* La maniglia sta sotto la striscia lyrics (--lyrics-strip, impostata da expandedPlayer.js) */
 #ytWrapper > .resize-handle {
-  bottom: -10px;
+  bottom: calc(-20px - var(--lyrics-strip, 28px));
 }
 
 /* Riquadro locale: stessa altezza (--yt-height) e stessa maniglia del player YT */
@@ -678,7 +679,7 @@ body.dragging-files::after {
 }
 #visualContainer.resizable ~ #visualResizeHandle {
   display: block;
-  top: calc(var(--yt-height, 100%) - 10px);
+  top: calc(var(--yt-height, 100%) + var(--lyrics-strip, 28px));
 }
 
 #ytWrapper.resizable > .resize-handle {
@@ -699,10 +700,10 @@ body.dragging-files::after {
 }
 
 /* Pulsante "copia/condividi link" sul riquadro video */
-#btnShareTrack {
+#btnShareTrack,
+#btnSpeed {
   position: absolute;
   top: 10px;
-  right: 10px;
   z-index: 12;
   padding: 6px 12px;
   border: 0;
@@ -714,6 +715,8 @@ body.dragging-files::after {
   letter-spacing: .04em;
   cursor: pointer;
 }
+#btnShareTrack { right: 10px; }
+#btnSpeed      { left: 10px; }
 #btnShareTrack[hidden] { display: none; }
 
 /* Suggeriti sotto il video YT: occupano lo spazio tra riquadro e lyrics */
@@ -721,14 +724,17 @@ body.dragging-files::after {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--yt-height, 60%) + 16px);
-  bottom: 44px;
+  /* sotto riquadro + striscia lyrics + maniglia (20px) */
+  top: calc(var(--yt-height, 60%) + var(--lyrics-strip, 28px) + 24px);
+  bottom: 8px;
   z-index: 4;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 10px;
 }
-#suggestions[hidden] { display: none; }
+#suggestions[hidden],
+.sugg-tabs[hidden],
+.sugg-tab[hidden] { display: none; }
 
 .sugg-tabs {
   position: sticky;
@@ -761,18 +767,22 @@ body.dragging-files::after {
 }
 
 /* ── Riga lyrics sincronizzati ────────────────────────────────────
-   Fissa in fondo all'area espansa (sotto il video YT, sopra la barra):
-   il ridimensionamento del video lascia sempre libero questo spazio
-   (vedi HANDLE_MARGIN_PX in expandedPlayer.js). Vale per YT e locali.   */
+   Subito sotto il riquadro (video YT o copertina), sopra la maniglia
+   di ridimensionamento. La striscia (--lyrics-strip) resta riservata
+   anche senza lyrics, così il layout non salta; con lyrics disattivati
+   nelle impostazioni la striscia è 0.                                    */
 #lyricsLine {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 14px;
+  top: calc(var(--yt-height, 60%) + 4px);
+  height: 24px;
+  box-sizing: border-box;
   z-index: 5;
   color: var(--text);
   font-size: 0.85rem;
   font-weight: 600;
+  line-height: 16px;
   text-align: center;
   text-shadow: 0 1px 4px #000, 0 0 8px #000;
   padding: 4px 14px;
