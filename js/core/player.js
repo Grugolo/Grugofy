@@ -6,6 +6,7 @@ import { formatTime }           from '../utils.js';
 import { emit, EV }             from './events.js';
 import { saveState }            from './persist.js';
 import { getSetting, setSettings } from './settings.js';
+import { onTrackStart, trackProgress } from '../modules/history.js';
 
 export const mediaEl = document.getElementById('mediaEl');
 
@@ -264,6 +265,7 @@ export function startYTSeekPoll() {
         timeCurrent.textContent = formatTime(cur);
         timeTotal.textContent   = formatTime(dur);
         _setPosition(dur, cur, _ytRate());
+        trackProgress(cur, dur);
 
         // Durata non nota all'avvio: ora la conosciamo (serve a cronologia/persistenza).
         if (store.currentYTItem && !store.currentYTItem.duration) {
@@ -306,6 +308,7 @@ export function playLocal(idx, { addHistory = true, fromBack = false } = {}) {
   store.ytStartAt     = 0;
   store.currentIdx    = idx;
   store.lastManualIdx = idx;
+  onTrackStart();
   mediaEl.defaultPlaybackRate = _preferredRate(); // il load() qui sotto la riapplica
   mediaEl.playbackRate        = _preferredRate();
 
@@ -370,6 +373,7 @@ export function playYT(item, { startSeconds = 0, cue = false } = {}) {
   store.currentYTItem = { ...item };
   store.currentIdx    = -1;
   store.ytStartAt     = startSeconds;
+  onTrackStart();
   setPlaybackRate(_preferredRate());
 
   const dur = item.duration || 0;
@@ -589,6 +593,7 @@ function _renderLocalProgress(force = false) {
   seekSlider.value        = (mediaEl.currentTime / mediaEl.duration) * 100;
   timeCurrent.textContent = formatTime(mediaEl.currentTime);
   timeTotal.textContent   = formatTime(mediaEl.duration);
+  trackProgress(mediaEl.currentTime, mediaEl.duration);
 }
 
 mediaEl.ontimeupdate = () => {
@@ -628,7 +633,7 @@ mediaEl.onpause = () => {
 };
 
 mediaEl.onended = () => {
-  if (store.looping) { mediaEl.currentTime = 0; mediaEl.play(); }
+  if (store.looping) { onTrackStart(); mediaEl.currentTime = 0; mediaEl.play(); }
   else playNext();
 };
 
@@ -809,6 +814,7 @@ window.onYouTubeIframeAPIReady = () => {
         if (e.data === YT.PlayerState.ENDED) {
           stopYTSeekPoll();
           if (store.looping && store.ytReady && store.ytPlayer) {
+            onTrackStart();
             try { store.ytPlayer.seekTo(0); store.ytPlayer.playVideo(); } catch (_) {}
           } else {
             // Delay minimo per permettere alla MediaSession di sincronizzarsi
