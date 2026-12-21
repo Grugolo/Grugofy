@@ -1,12 +1,12 @@
 // ── importModal.js ───────────────────────────────────────────────
 // Modale "+": scegli tra file locali (audio/video/playlist .txt) o
-// import diretto da testo libero — una riga per elemento, ciascuna
-// può essere: un link YouTube (video o playlist), una riga CSV
+// import diretto da testo libero — una riga per elemento (Invio va a capo,
+// si conferma solo col pulsante), ciascuna può essere: un link YouTube (video o playlist), una riga CSV
 // "Titolo, ytid, [durata]", o una query testuale (ricerca automatica).
 
 import { store }                    from '../core/store.js';
 import { showToast }                from '../utils.js';
-import { parseLinesToQueueItems, queueChanged } from '../core/queue.js';
+import { parseLinesToQueueItems, queueChanged, splitLinkLines } from '../core/queue.js';
 
 const modal        = document.getElementById('importModal');
 const backdrop      = document.getElementById('importModalBackdrop');
@@ -31,10 +31,9 @@ folderInput.addEventListener('change', () => closeModal());
 
 /* ── Opzione 2: righe libere — link YouTube, CSV, o query testuale ── */
 btnYtSubmit.onclick = async () => {
-  const lines = ytUrlInput.value
-    .split('\n')
-    .map(u => u.trim())
-    .filter(Boolean);
+  // Una riga per elemento, ma ogni "https://" apre comunque un nuovo elemento
+  // (si possono incollare tanti link di seguito, anche senza a capo).
+  const lines = splitLinkLines(ytUrlInput.value.split('\n'));
 
   if (!lines.length) { _setStatus('Incolla almeno una riga (link, CSV o titolo brano).'); return; }
 
@@ -63,14 +62,6 @@ btnYtSubmit.onclick = async () => {
 
   btnYtSubmit.disabled = false;
 };
-
-ytUrlInput.addEventListener('keydown', e => {
-  // Invio semplice conferma se c'è una sola riga; Shift+Invio va sempre a capo.
-  if (e.key === 'Enter' && !e.shiftKey && !ytUrlInput.value.includes('\n')) {
-    e.preventDefault();
-    btnYtSubmit.click();
-  }
-});
 
 /* ── Helpers ────────────────────────────────────────────────────── */
 function openModal() {

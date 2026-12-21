@@ -8,6 +8,7 @@ import './ui/controls.js';
 import './ui/importModal.js';
 import './ui/settingsModal.js';
 import './modules/lyrics.js';
+import './modules/suggestions.js';
 
 import { updateUI }                          from './ui/controls.js';
 import { renderPlaylists, renderQueue }      from './ui/queueUI.js';

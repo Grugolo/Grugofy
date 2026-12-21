@@ -5,6 +5,7 @@ import { store }                                         from '../core/store.js'
 import { on, EV }                                        from '../core/events.js';
 import { mediaEl, togglePlay, playNext, playPrev, seek } from '../core/player.js';
 import { showToast }                                     from '../utils.js';
+import { shuffleQueue }                                  from '../core/queue.js';
 
 /* ── SVG Icons ──────────────────────────────────────────────────── */
 const ICONS = {
@@ -50,9 +51,9 @@ btnShuffle.onclick = () => {
   // Ciclo a 3 stadi: 0 spento → 1 shuffle libreria → 2 shuffle libreria+coda → 0
   store.shuffleMode = (store.shuffleMode + 1) % 3;
 
-  // Nuovo ordine casuale generato da capo ogni volta che si preme il
-  // pulsante (sia entrando in stadio 1 che in stadio 2), come richiesto.
-  if (store.shuffleMode > 0) _buildShuffleOrder();
+  // Nuovo ordine casuale ad ogni pressione che lascia lo shuffle attivo:
+  // libreria (ordine di riproduzione) e coda (riordinata davvero).
+  if (store.shuffleMode > 0) { _buildShuffleOrder(); shuffleQueue(); }
 
   if (navigator.vibrate) navigator.vibrate(30);
   updateUI();

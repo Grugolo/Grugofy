@@ -5,6 +5,7 @@ import { store }                from './store.js';
 import { formatTime }           from '../utils.js';
 import { emit, EV }             from './events.js';
 import { saveState }            from './persist.js';
+import { getSetting, setSettings } from './settings.js';
 
 export const mediaEl = document.getElementById('mediaEl');
 
@@ -183,7 +184,7 @@ function _setPosition(duration, position, rate = 1) {
 function _syncPosition() {
   if (store.currentYTId) {
     if (!store.ytReady || !store.ytPlayer) return;
-    try { _setPosition(store.ytPlayer.getDuration(), store.ytPlayer.getCurrentTime()); } catch (_) {}
+    try { _setPosition(store.ytPlayer.getDuration(), store.ytPlayer.getCurrentTime(), _ytRate()); } catch (_) {}
   } else if (mediaEl.duration > 0) {
     _setPosition(mediaEl.duration, mediaEl.currentTime, mediaEl.playbackRate || 1);
   }
@@ -214,7 +215,7 @@ function _mediaSessionLocal(track, title) {
   navigator.mediaSession.metadata = new MediaMetadata({
     title,
     artist:  track.folder.split('/').pop(),
-    artwork: [{ src: track.cover || 'https://placehold.co/512x512', sizes: '512x512', type: 'image/png' }],
+    artwork: [{ src: track.cover || 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
   });
   _setSessionState(true);
   _bindMediaSession();
@@ -262,7 +263,7 @@ export function startYTSeekPoll() {
         seekSlider.value        = (cur / dur) * 100;
         timeCurrent.textContent = formatTime(cur);
         timeTotal.textContent   = formatTime(dur);
-        _setPosition(dur, cur);
+        _setPosition(dur, cur, _ytRate());
 
         // Durata non nota all'avvio: ora la conosciamo (serve a cronologia/persistenza).
         if (store.currentYTItem && !store.currentYTItem.duration) {
@@ -305,6 +306,8 @@ export function playLocal(idx, { addHistory = true, fromBack = false } = {}) {
   store.ytStartAt     = 0;
   store.currentIdx    = idx;
   store.lastManualIdx = idx;
+  mediaEl.defaultPlaybackRate = _preferredRate(); // il load() qui sotto la riapplica
+  mediaEl.playbackRate        = _preferredRate();
 
   _ytStop();
   stopYTSeekPoll();
@@ -367,6 +370,7 @@ export function playYT(item, { startSeconds = 0, cue = false } = {}) {
   store.currentYTItem = { ...item };
   store.currentIdx    = -1;
   store.ytStartAt     = startSeconds;
+  setPlaybackRate(_preferredRate());
 
   const dur = item.duration || 0;
   titleEl.textContent     = item.title;
@@ -437,6 +441,45 @@ export function pause() {
 
 export function togglePlay() {
   if (_isPlayingNow()) pause(); else play();
+}
+
+/** Salta avanti/indietro di `sec` secondi (locale e YouTube). */
+export function seekBy(sec) {
+  let dur = Infinity;
+  if (store.currentYTId) {
+    try { dur = store.ytPlayer.getDuration() || Infinity; } catch (_) {}
+  } else {
+    dur = mediaEl.duration || Infinity;
+  }
+  _seekToSeconds(Math.min(dur, _currentPosition() + sec));
+}
+
+/** Velocità scelta dall'utente (chip nell'expanded), riapplicata a ogni brano. */
+function _preferredRate() {
+  return getSetting('playbackRate') || 1;
+}
+
+/** Imposta e memorizza la velocità preferita (locale e YouTube). */
+export function setPreferredRate(rate) {
+  setSettings({ playbackRate: rate });
+  mediaEl.defaultPlaybackRate = rate; // il load() di un nuovo brano ripristina questo valore
+  setPlaybackRate(rate);
+}
+
+/** Velocità corrente del player YT (1 se non disponibile). */
+function _ytRate() {
+  try { return store.ytPlayer.getPlaybackRate() || 1; } catch (_) { return 1; }
+}
+
+/** Velocità di riproduzione temporanea (es. long-press); non viene memorizzata. */
+export function setPlaybackRate(rate) {
+  if (store.currentYTId) {
+    if (store.ytReady && store.ytPlayer) {
+      try { store.ytPlayer.setPlaybackRate(rate); } catch (_) {}
+    }
+  } else {
+    mediaEl.playbackRate = rate;
+  }
 }
 
 export function seek(pct) {
@@ -742,6 +785,7 @@ window.onYouTubeIframeAPIReady = () => {
           _silentActivate();
           _watchdogStop();
           _hideYTStuckMessage();
+          if (_ytRate() !== _preferredRate()) setPlaybackRate(_preferredRate());
           _setSessionState(true);
           _syncPosition();
           _bindMediaSession();

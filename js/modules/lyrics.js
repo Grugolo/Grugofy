@@ -20,6 +20,9 @@ let _pollTimer     = null;
 let _lastLineIdx   = -1;
 let _fetchToken    = 0;    // invalida richieste stantie se il brano cambia in fretta
 let _loadedKey     = null; // brano per cui abbiamo già (o stiamo) caricato i lyrics
+let _failedKey     = null; // brano con ricerche fallite…
+let _failedLookups = 0;    // …e quante: dopo MAX_LOOKUPS smettiamo di riprovare
+const MAX_LOOKUPS  = 3;
 
 /* ── Reagisci ai cambi di brano ─────────────────────────────────── */
 on(EV.PLAYER_CHANGE, () => _onTrackChanged());
@@ -49,7 +52,14 @@ async function _onTrackChanged() {
   const lrc = await _fetchLRC(query);
   if (token !== _fetchToken) return; // il brano è già cambiato di nuovo, scarta risultato
 
-  if (!lrc) { _hideLyrics(); return; }
+  if (!lrc) {
+    _hideLyrics();
+    // Errore di rete o nessun risultato: al prossimo evento (play/pausa) si riprova,
+    // fino a MAX_LOOKUPS volte per brano.
+    if (_failedKey !== key) { _failedKey = key; _failedLookups = 0; }
+    if (++_failedLookups < MAX_LOOKUPS) _loadedKey = null;
+    return;
+  }
 
   _currentLines = _parseLRC(lrc);
   if (!_currentLines.length) { _hideLyrics(); return; }

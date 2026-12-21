@@ -656,23 +656,37 @@ body.dragging-files::after {
   height: var(--yt-height, 100%);
 }
 
-#ytResizeHandle {
+/* Maniglia di ridimensionamento (condivisa da player YT e riquadro locale) */
+.resize-handle {
   display: none;
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -10px;
   height: 20px;
   cursor: ns-resize;
   z-index: 10;
   touch-action: none;
 }
 
-#ytWrapper.resizable #ytResizeHandle {
+/* La maniglia sta sotto la striscia lyrics (--lyrics-strip, impostata da expandedPlayer.js) */
+#ytWrapper > .resize-handle {
+  bottom: calc(-20px - var(--lyrics-strip, 28px));
+}
+
+/* Riquadro locale: stessa altezza (--yt-height) e stessa maniglia del player YT */
+#visualContainer.resizable {
+  height: var(--yt-height, 100%);
+}
+#visualContainer.resizable ~ #visualResizeHandle {
+  display: block;
+  top: calc(var(--yt-height, 100%) + var(--lyrics-strip, 28px));
+}
+
+#ytWrapper.resizable > .resize-handle {
   display: block;
 }
 
-#ytResizeHandle::after {
+.resize-handle::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -685,18 +699,92 @@ body.dragging-files::after {
   opacity: 0.6;
 }
 
-/* ── Riga lyrics sincronizzati (overlay sul player YouTube) ───────
-   Posizionata subito sotto il video (dentro #ytWrapper).          */
+/* Pulsante "copia/condividi link" sul riquadro video */
+#btnShareTrack,
+#btnSpeed {
+  position: absolute;
+  top: 10px;
+  z-index: 12;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .55);
+  color: var(--text);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+#btnShareTrack { right: 10px; }
+#btnSpeed      { left: 10px; }
+#btnShareTrack[hidden] { display: none; }
+
+/* Suggeriti sotto il video YT: occupano lo spazio tra riquadro e lyrics */
+#suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* sotto riquadro + striscia lyrics + maniglia (20px) */
+  top: calc(var(--yt-height, 60%) + var(--lyrics-strip, 28px) + 24px);
+  bottom: 8px;
+  z-index: 4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px;
+}
+#suggestions[hidden],
+.sugg-tabs[hidden],
+.sugg-tab[hidden] { display: none; }
+
+.sugg-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  padding: 2px 0 6px;
+  background: #000;
+}
+.sugg-tab {
+  padding: 4px 12px;
+  border: 1px solid var(--text-dim);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: .72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sugg-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+.sugg-empty {
+  padding: 10px 4px;
+  font-size: .8rem;
+  color: var(--text-dim);
+}
+
+/* ── Riga lyrics sincronizzati ────────────────────────────────────
+   Subito sotto il riquadro (video YT o copertina), sopra la maniglia
+   di ridimensionamento. La striscia (--lyrics-strip) resta riservata
+   anche senza lyrics, così il layout non salta; con lyrics disattivati
+   nelle impostazioni la striscia è 0.                                    */
 #lyricsLine {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(100% + 12px); /* sotto il video, senza sovrapporsi all'iframe */
+  top: calc(var(--yt-height, 60%) + 4px);
+  height: 24px;
+  box-sizing: border-box;
   z-index: 5;
   color: var(--text);
   font-size: 0.85rem;
   font-weight: 600;
+  line-height: 16px;
   text-align: center;
+  text-shadow: 0 1px 4px #000, 0 0 8px #000;
   padding: 4px 14px;
   white-space: nowrap;
   overflow: hidden;
@@ -839,3 +927,22 @@ body.dragging-files::after {
 .settings-credits a { color: var(--accent); }
 
 #queueStats { color: var(--text-dim); font-weight: 400; margin-left: 4px; }
+
+.settings-guide {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+.settings-guide summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+  padding: 6px 0;
+}
+.settings-guide ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  line-height: 1.45;
+}
+.settings-guide li { margin-bottom: 6px; }
+.settings-guide b { color: var(--text); }

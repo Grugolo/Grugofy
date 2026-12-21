@@ -47,6 +47,14 @@ Grugofy-main/
 
 
 
+### Sicurezza e privacy
+- Nessun account, cookie propri, analytics o backend: coda, playlist, impostazioni e ultima sessione stanno solo nel `localStorage` del browser (in chiaro). I file locali non lasciano mai il dispositivo.
+- Servizi esterni contattati: YouTube Data API (`googleapis.com`: ricerche, id, chiave API), player YouTube incorporato (`youtube.com`, `ytimg.com`, `googlevideo.com`), `lrclib.net` (lyrics: artista e titolo, anche dei file locali; disattivabile nelle impostazioni).
+- Le librerie `jsmediatags` 3.9.5 e `jszip` 3.10.1 sono nella cartella `vendor/` (nessun CDN); licenze incluse.
+- Le chiavi API in `config.js` sono pubbliche per natura: limitale per referrer HTTP **e** alla sola YouTube Data API v3 dalla Google Cloud Console, e imposta un avviso di consumo.
+- Non impostare `Referrer-Policy: no-referrer`: l'embed YouTube richiede il referer.
+- Idea futura: Content-Security-Policy via `<meta>` (da provare con l'embed YouTube reale): `default-src 'self'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; connect-src 'self' https://www.googleapis.com https://lrclib.net; img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com; media-src blob:; style-src 'self' 'unsafe-inline'`.
+
 ### Limiti noti
 - Righe CSV che puntano a file locali (`Titolo, NomeFile.mp3`) sono gestite solo nell'import di file `.txt` dalla libreria, non nella textarea (lì la libreria potrebbe non essere caricata).
 - Dopo un reload della pagina il video YT riparte in pausa dal minuto salvato (l'autoplay senza gesto è bloccato dal browser).

@@ -17,7 +17,7 @@ export const store = {
 
   // Modalità
   looping:     false,
-  shuffleMode: 0,     // 0 = spento, 1 = shuffle libreria/playlist, 2 = shuffle libreria + coda
+  shuffleMode: 0,     // 0 = spento, 1 e 2 = shuffle attivo (ogni pressione riordina libreria e coda)
   shuffleOrder: [],   // ordine casuale precalcolato per stadio 1 e 2 (brani fuori coda)
 
   // YouTube

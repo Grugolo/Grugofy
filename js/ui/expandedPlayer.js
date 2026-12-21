@@ -1,26 +1,32 @@
 // ── expandedPlayer.js ────────────────────────────────────────────
-// Player espanso: vista visuale, swipe gestures, long-press 2x speed.
+// Player espanso: vista visuale, riquadro ridimensionabile (YT e locale),
+// link del brano, swipe gestures, long-press 2x speed.
 // Il poll seekbar YT è gestito direttamente in player.js.
 
 import { store }                 from '../core/store.js';
-import { on, EV }                from '../core/events.js';
-import { mediaEl }               from '../core/player.js';
-import { showToast }             from '../utils.js';
+import { on, emit, EV }          from '../core/events.js';
+import { mediaEl, togglePlay, seekBy, setPlaybackRate, setPreferredRate } from '../core/player.js';
+import { getSetting }            from '../core/settings.js';
+import { showToast, shareOrCopy } from '../utils.js';
 
 /* ── DOM refs ───────────────────────────────────────────────────── */
 const expandedEl    = document.getElementById('expandedPlayer');
 const visualEl      = document.getElementById('visualContainer');
 const ytWrapperEl   = document.getElementById('ytWrapper');
-const ytResizeHandle = document.getElementById('ytResizeHandle');
+const shareBtn     = document.getElementById('btnShareTrack');
+const speedBtn     = document.getElementById('btnSpeed');
 const playerBarEl   = document.getElementById('playerBar');
 
 const YT_HEIGHT_KEY = 'yt_player_height_pct';
 
-// Limiti del ridimensionamento YT: il bordo inferiore del player deve
-// restare almeno HANDLE_MARGIN_PX sopra il fondo dell'area visibile, così
-// handle e riga lyrics non finiscono mai sotto la barra fissa.
+// Limiti del ridimensionamento: sotto il riquadro restano sempre visibili
+// la striscia lyrics (se attivi) e la maniglia (20px) con un po' d'aria.
+// LYRICS_STRIP_PX deve coincidere col default di --lyrics-strip in style.css.
 const YT_MIN_PCT       = 25;
-const HANDLE_MARGIN_PX = 52; // handle (±10px) + riga lyrics sotto il video
+const LYRICS_STRIP_PX  = 28;
+const HANDLE_BLOCK_PX  = 36;
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2]; // valori accettati anche dal player YouTube
 
 /* ── Ascolta eventi del bus ─────────────────────────────────────── */
 on(EV.VISUAL_UPDATE, () => updateVisual());
@@ -40,13 +46,17 @@ export function togglePlayer(open) {
   } else {
     expandedEl.classList.remove('open');
   }
+  emit(EV.EXPANDED_TOGGLE, { open: expandedEl.classList.contains('open') });
 }
 
 /* ── Aggiorna visual ────────────────────────────────────────────── */
 export function updateVisual() {
+  shareBtn.hidden = !store.currentYTId; // il link esiste solo per i brani YouTube
+
   if (store.currentYTId) {
     // YT attivo: nascondi visual, mostra ytWrapper
     visualEl.innerHTML = '';
+    visualEl.classList.remove('resizable');
     mediaEl.style.display = 'none';
     ytWrapperEl.classList.add('active');
     ytWrapperEl.classList.add('resizable');
@@ -59,10 +69,11 @@ export function updateVisual() {
   ytWrapperEl.classList.remove('resizable');
   visualEl.innerHTML = '';
 
-  const idx = store.currentIdx;
-  if (idx === -1) return;
-  const track = store.playlist[idx];
+  const idx   = store.currentIdx;
+  const track = idx === -1 ? null : store.playlist[idx];
+  visualEl.classList.toggle('resizable', !!track);
   if (!track) return;
+  _applyStoredYTHeight();
 
   if (track.file.type.startsWith('video/')) {
     mediaEl.style.display   = 'block';
@@ -73,7 +84,7 @@ export function updateVisual() {
   } else {
     mediaEl.style.display = 'none';
     const img = document.createElement('img');
-    img.src = track.cover || 'https://placehold.co/512x512';
+    img.src = track.cover || 'icons/icon-512.png';
     img.alt = '';
     img.style.cssText = 'width:100%;height:100%;object-fit:contain;border-radius:12px;';
     visualEl.appendChild(img);
@@ -94,13 +105,13 @@ function _setupSwipeNavigation() {
   const THRESHOLD = 60;
 
   expandedEl.addEventListener('touchstart', e => {
-    if (e.target.closest('#ytResizeHandle')) return; // non intercettare il resize
+    if (e.target.closest('.resize-handle, #suggestions')) return; // resize e scroll lista: non sono swipe di navigazione
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
   }, { passive: true });
 
   expandedEl.addEventListener('touchend', e => {
-    if (e.target.closest('#ytResizeHandle')) return;
+    if (e.target.closest('.resize-handle, #suggestions')) return;
     const dx = e.changedTouches[0].clientX - startX;
     const dy = e.changedTouches[0].clientY - startY;
 
@@ -113,52 +124,87 @@ function _setupSwipeNavigation() {
   }, { passive: true });
 }
 
-/* ── Long-press 2x speed + double-tap seek ──────────────────────── */
+/* ── Link del brano YouTube in riproduzione ─────────────────────────
+   Sostituisce il pulsante nativo del player (ora l'iframe non riceve click).
+   Su telefono apre il foglio di condivisione, su PC copia negli appunti.   */
+shareBtn.onclick = () => {
+  const id = store.currentYTId;
+  if (!id) return;
+  shareOrCopy({
+    title: store.currentYTItem?.title || 'YouTube',
+    url:   `https://www.youtube.com/watch?v=${id}`,
+  });
+};
+
+/* ── Velocità di riproduzione: chip che scorre i valori, resta per ogni brano ── */
+function _renderSpeed() {
+  speedBtn.textContent = `${getSetting('playbackRate') || 1}x`;
+}
+
+speedBtn.onclick = () => {
+  const cur  = getSetting('playbackRate') || 1;
+  const next = SPEEDS[(SPEEDS.indexOf(cur) + 1) % SPEEDS.length] ?? 1; // indexOf -1 → primo valore utile
+  setPreferredRate(next);
+  _renderSpeed();
+};
+_renderSpeed();
+
+/* ── Gesti: long-press 2x, doppio tap seek (+10 / -5 s), tap play/pausa ──
+   Stessi gesti sul visual locale e sul player YouTube (l'iframe non cattura
+   più i tocchi: li riceve #ytWrapper).                                      */
 function _setupVisualGestures() {
+  _attachGestures(visualEl);
+  _attachGestures(ytWrapperEl);
+}
+
+function _attachGestures(el) {
   let longPressTimer = null;
   let isLongPress    = false;
+  let suppressUntil  = 0;   // dopo un long-press ignora il click sintetico del rilascio
   let lastTapTime    = 0;
   const TAP_DELAY    = 300;
   const LONG_PRESS   = 300;
 
-  visualEl.addEventListener('touchstart', e => {
-    if (store.currentYTId) return;
-    const x = e.touches[0].clientX - visualEl.getBoundingClientRect().left;
-    if (x < visualEl.offsetWidth * 2 / 3) return;
+  const isControl = t => !!t.closest('.resize-handle, button, #suggestions');
+  const xIn       = clientX => clientX - el.getBoundingClientRect().left;
+
+  el.addEventListener('touchstart', e => {
+    if (isControl(e.target)) return;
+    if (xIn(e.touches[0].clientX) < el.offsetWidth * 2 / 3) return;
 
     isLongPress    = false;
     longPressTimer = setTimeout(() => {
-      isLongPress          = true;
-      mediaEl.playbackRate = 2.0;
-      showToast('⏩ 2x');
+      isLongPress = true;
+      const hold = getSetting('holdRate') || 2;
+      setPlaybackRate(hold);
+      showToast(`⏩ ${hold}x`);
       if (navigator.vibrate) navigator.vibrate(20);
     }, LONG_PRESS);
   }, { passive: true });
 
-  visualEl.addEventListener('touchend', () => {
+  el.addEventListener('touchend', () => {
     clearTimeout(longPressTimer);
     if (isLongPress) {
-      mediaEl.playbackRate = 1.0;
-      isLongPress = false;
+      setPlaybackRate(getSetting('playbackRate') || 1);
+      isLongPress   = false;
+      suppressUntil = Date.now() + 400;
     }
   }, { passive: true });
 
-  visualEl.addEventListener('click', e => {
-    if (isLongPress || store.currentYTId) return;
+  el.addEventListener('click', e => {
+    if (isControl(e.target) || Date.now() < suppressUntil) return;
     const now = Date.now();
-    const x   = e.clientX - visualEl.getBoundingClientRect().left;
-    const w   = visualEl.offsetWidth;
+    const x   = xIn(e.clientX);
+    const w   = el.offsetWidth;
 
     if (now - lastTapTime < TAP_DELAY) {
-      if      (x > w * 2 / 3) { mediaEl.currentTime = Math.min(mediaEl.duration, mediaEl.currentTime + 10); showToast('+10s ⏩'); }
-      else if (x < w / 3)     { mediaEl.currentTime = Math.max(0, mediaEl.currentTime - 5);                showToast('⏪ -5s'); }
+      if      (x > w * 2 / 3) { seekBy(10); showToast('+10s ⏩'); }
+      else if (x < w / 3)     { seekBy(-5); showToast('⏪ -5s'); }
       lastTapTime = 0;
     } else {
       lastTapTime = now;
       setTimeout(() => {
-        if (Date.now() - lastTapTime >= TAP_DELAY && lastTapTime !== 0) {
-          mediaEl.paused ? mediaEl.play() : mediaEl.pause();
-        }
+        if (Date.now() - lastTapTime >= TAP_DELAY && lastTapTime !== 0) togglePlay();
       }, TAP_DELAY);
     }
   });
@@ -172,7 +218,7 @@ function _setupPlayerBarSync() {
   const sync = () => {
     const h = playerBarEl.offsetHeight;
     if (h > 0) document.documentElement.style.setProperty('--player-h', `${h}px`);
-    _applyStoredYTHeight(); // l'area utile è cambiata: riclamp
+    refreshLayout(); // l'area utile è cambiata: riclamp
   };
 
   if ('ResizeObserver' in window) {
@@ -188,33 +234,45 @@ function _setupPlayerBarSync() {
    sopra la barra). La percentuale scelta viene salvata e riapplicata
    alle sessioni successive, sempre entro i limiti correnti.        */
 function _setupYTResize() {
-  let dragging = false;
-  let startY   = 0;
-  let startPct = 50;
+  document.querySelectorAll('.resize-handle').forEach(handle => {
+    let dragging = false;
+    let startY   = 0;
+    let startPct = 50;
 
-  ytResizeHandle.addEventListener('pointerdown', e => {
-    dragging = true;
-    startY   = e.clientY;
-    startPct = _clampPct(_getStoredYTHeight());
-    ytResizeHandle.setPointerCapture(e.pointerId);
+    handle.addEventListener('pointerdown', e => {
+      dragging = true;
+      startY   = e.clientY;
+      startPct = _clampPct(_getStoredYTHeight());
+      handle.setPointerCapture(e.pointerId);
+    });
+
+    handle.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const containerH = expandedEl.offsetHeight || 1;
+      const deltaPct   = ((e.clientY - startY) / containerH) * 100;
+      _setYTHeight(_clampPct(startPct + deltaPct));
+    });
+
+    const _endDrag = () => { dragging = false; };
+    handle.addEventListener('pointerup', _endDrag);
+    handle.addEventListener('pointercancel', _endDrag);
   });
-
-  ytResizeHandle.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    const containerH = expandedEl.offsetHeight || 1;
-    const deltaPct   = ((e.clientY - startY) / containerH) * 100;
-    _setYTHeight(_clampPct(startPct + deltaPct));
-  });
-
-  const _endDrag = () => { dragging = false; };
-  ytResizeHandle.addEventListener('pointerup', _endDrag);
-  ytResizeHandle.addEventListener('pointercancel', _endDrag);
 }
 
-/** Massimo consentito (%): lascia HANDLE_MARGIN_PX liberi sotto il player. */
+function _stripPx() {
+  return getSetting('lyricsEnabled') ? LYRICS_STRIP_PX : 0;
+}
+
+/** Massimo consentito (%): lascia sotto il riquadro la striscia lyrics + la maniglia. */
 function _maxPct() {
   const h = expandedEl.offsetHeight || 1;
-  return Math.max(YT_MIN_PCT, ((h - HANDLE_MARGIN_PX) / h) * 100);
+  return Math.max(YT_MIN_PCT, ((h - HANDLE_BLOCK_PX - _stripPx()) / h) * 100);
+}
+
+/** Riapplica striscia lyrics e altezza del riquadro (da chiamare se cambiano impostazioni o area utile). */
+export function refreshLayout() {
+  expandedEl.style.setProperty('--lyrics-strip', `${_stripPx()}px`);
+  _applyStoredYTHeight();
 }
 
 function _clampPct(pct) {
@@ -228,10 +286,10 @@ function _getStoredYTHeight() {
 
 function _setYTHeight(pct) {
   localStorage.setItem(YT_HEIGHT_KEY, String(pct));
-  ytWrapperEl.style.setProperty('--yt-height', `${pct}%`);
+  expandedEl.style.setProperty('--yt-height', `${pct}%`);
 }
 
-/** Altezza predefinita del player YT aperto (%), usata anche dalle impostazioni. */
+/** Altezza del riquadro video/copertina aperto (%), usata anche dalle impostazioni. */
 export function getYTHeightPct() {
   return _getStoredYTHeight();
 }
@@ -243,5 +301,5 @@ export function setYTHeightPct(pct) {
 
 /** Applica la % salvata, ma entro i limiti correnti (rotazione, barra più alta, ecc.). La % salvata non viene alterata. */
 function _applyStoredYTHeight() {
-  ytWrapperEl.style.setProperty('--yt-height', `${_clampPct(_getStoredYTHeight())}%`);
+  expandedEl.style.setProperty('--yt-height', `${_clampPct(_getStoredYTHeight())}%`);
 }

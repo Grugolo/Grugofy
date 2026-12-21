@@ -4,7 +4,7 @@
 // (wirePlayback) ed event bus (QUEUE_CHANGE).
 
 import { store }        from './store.js';
-import { showToast, parseISO8601 } from '../utils.js';
+import { showToast, parseISO8601, shareOrCopy } from '../utils.js';
 import { saveState }    from './persist.js';
 import { emit, EV }     from './events.js';
 import { fetchYT, fetchDurations } from '../modules/ytApi.js';
@@ -54,18 +54,13 @@ export function enqueue(item, top = false) {
 }
 
 /**
- * Estrae il prossimo elemento dalla coda e lo riproduce.
- * In modalità shuffleMode === 2 pesca una posizione casuale della coda
- * invece della prima, così l'ordine di uscita è imprevedibile mentre
- * la coda resta visivamente ordinata finché non viene "consumata".
+ * Estrae il primo elemento della coda e lo riproduce.
+ * (L'ordine casuale si ottiene riordinando davvero la coda: vedi shuffleQueue.)
  */
 export function dequeueNext() {
   if (!store.queue.length) return false;
 
-  const idx  = (store.shuffleMode === 2)
-    ? Math.floor(Math.random() * store.queue.length)
-    : 0;
-  const [item] = store.queue.splice(idx, 1);
+  const [item] = store.queue.splice(0, 1);
   queueChanged();
 
   if (item.type === 'youtube') {
@@ -75,6 +70,17 @@ export function dequeueNext() {
     if (plIdx !== -1) _playLocal?.(plIdx);
   }
   return true;
+}
+
+/** Riordina la coda in modo casuale (Fisher-Yates). */
+export function shuffleQueue() {
+  const q = store.queue;
+  if (q.length < 2) return;
+  for (let i = q.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [q[i], q[j]] = [q[j], q[i]];
+  }
+  queueChanged();
 }
 
 export function removeFromQueue(i) {
@@ -178,7 +184,7 @@ export async function importPlaylistFromLines(name, lines) {
 
   const parsedItems = [];
 
-  for (const rawLine of lines) {
+  for (const rawLine of splitLinkLines(lines)) {
     const line = rawLine.replace(/\r/g, '').trim();
 
     // Ignora righe vuote o commenti
@@ -251,7 +257,7 @@ export async function parseLinesToQueueItems(lines) {
 
   const results = [];
 
-  for (const rawLine of lines) {
+  for (const rawLine of splitLinkLines(lines)) {
     const line = rawLine.replace(/\r/g, '').trim();
     if (!line || line.startsWith('#')) continue;
 
@@ -363,6 +369,22 @@ const YT_VIDEO_ID_RE    = /[?&]v=([\w-]{11})/;
 const YT_SHORT_ID_RE    = /youtu\.be\/([\w-]{11})/;
 const YT_PLAYLIST_ID_RE = /[?&]list=([\w-]+)/;
 const YT_VIDEO_IDS_RE   = /[?&]video_ids=([^&#]+)/; // lista anonima: watch_videos?video_ids=a,b,c
+
+/**
+ * Spezza ogni riga prima di ogni "http(s)://": più link incollati di seguito
+ * (anche senza a capo, o separati da virgole/spazi) diventano righe distinte.
+ * Il testo attorno a un link sulla stessa riga (etichette) viene scartato.
+ * Le righe senza link e i commenti (#) restano invariati.
+ */
+export function splitLinkLines(lines) {
+  return (lines || []).flatMap(raw => {
+    const line = String(raw).replace(/\r/g, '').trim();
+    if (!line || line.startsWith('#') || !/https?:\/\//i.test(line)) return [line];
+    return line.split(/(?=https?:\/\/)/i)
+      .filter(seg => /^https?:\/\//i.test(seg))
+      .map(seg => seg.trim().split(/\s/)[0].replace(/[,;]+$/, '')); // un URL non contiene spazi
+  }).filter(Boolean);
+}
 
 const _isYouTubeLink = line => line.includes('youtube.com/') || line.includes('youtu.be/');
 
@@ -481,20 +503,16 @@ export async function copyQueueLink() {
   const ids = store.queue.filter(it => it.type === 'youtube').map(it => it.id);
   if (!ids.length) { showToast('Nessun brano YouTube in coda'); return; }
 
-  const used = ids.slice(0, YT_ANON_LIST_MAX);
-  const url  = `https://www.youtube.com/watch_videos?video_ids=${used.join(',')}`;
-
-  try {
-    await navigator.clipboard.writeText(url);
-  } catch {
-    showToast('Copia negli appunti non riuscita');
-    return;
-  }
-
+  const used    = ids.slice(0, YT_ANON_LIST_MAX);
   const skipped = store.queue.length - used.length;
-  showToast(skipped > 0
-    ? `Link copiato (${used.length} brani, ${skipped} esclusi: locali o oltre ${YT_ANON_LIST_MAX})`
-    : `Link copiato (${used.length} brani)`);
+  const note    = skipped > 0 ? `${skipped} esclusi: locali o oltre ${YT_ANON_LIST_MAX}` : '';
+
+  const res = await shareOrCopy({
+    title: 'Coda Grugofy',
+    url: `https://www.youtube.com/watch_videos?video_ids=${used.join(',')}`,
+    copiedMessage: `Link copiato (${used.length} brani${note ? ', ' + note : ''})`,
+  });
+  if (res === 'shared' && note) showToast(`Condivisi ${used.length} brani (${note})`);
 }
 
 /* ── Esporta tutte le playlist salvate in un archivio .ZIP ──────── */
