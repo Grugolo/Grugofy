@@ -5,6 +5,7 @@ import { getAllSettings, setSettings } from '../core/settings.js';
 import { getYTHeightPct, setYTHeightPct, refreshLayout } from './expandedPlayer.js';
 import { applyLyricsSetting }             from '../modules/lyrics.js';
 import { applySuggestionsSettings }       from '../modules/suggestions.js';
+import { historyCount, clearHistory, exportHistoryTxt, onTrackStart } from '../modules/history.js';
 
 const modal    = document.getElementById('settingsModal');
 const backdrop = document.getElementById('settingsModalBackdrop');
@@ -16,6 +17,8 @@ const debounceValueLabel = document.getElementById('settingSearchDebounceValue')
 const ytHeightInput      = document.getElementById('settingYTHeight');
 const ytHeightValueLabel = document.getElementById('settingYTHeightValue');
 const lyricsInput        = document.getElementById('settingLyrics');
+const historyInput       = document.getElementById('settingHistory');
+const historyCountEl     = document.getElementById('historyCount');
 const holdRateInput      = document.getElementById('settingHoldRate');
 const holdRateLabel      = document.getElementById('settingHoldRateValue');
 const suggChannelInput   = document.getElementById('settingSuggestChannel');
@@ -44,6 +47,23 @@ lyricsInput.addEventListener('change', () => {
   applyLyricsSetting();
   refreshLayout(); // la striscia lyrics sotto il riquadro appare/scompare
 });
+
+historyInput.addEventListener('change', () => {
+  setSettings({ historyEnabled: historyInput.checked });
+  if (historyInput.checked) onTrackStart(); // il brano in corso verrà registrato al superamento dei 30 s
+});
+
+document.getElementById('historyExportBtn').onclick = () => exportHistoryTxt();
+document.getElementById('historyClearBtn').onclick  = () => {
+  if (!confirm('Cancellare tutta la cronologia degli ascolti?')) return;
+  clearHistory();
+  _renderHistoryCount();
+};
+
+function _renderHistoryCount() {
+  const n = historyCount();
+  historyCountEl.textContent = `${n} ${n === 1 ? 'ascolto registrato' : 'ascolti registrati'}`;
+}
 
 holdRateInput.addEventListener('input', () => {
   const rate = Number(holdRateInput.value);
@@ -74,6 +94,8 @@ function openModal() {
   debounceInput.value        = s.searchDebounceMs;
   providerYTInput.checked    = s.providerYouTube;
   lyricsInput.checked        = s.lyricsEnabled;
+  historyInput.checked       = s.historyEnabled;
+  _renderHistoryCount();
   holdRateInput.value        = s.holdRate;
   holdRateLabel.textContent  = `${s.holdRate}x`;
   suggChannelInput.checked   = s.suggestChannel;
