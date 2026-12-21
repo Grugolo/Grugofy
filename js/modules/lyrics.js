@@ -49,8 +49,10 @@ async function _onTrackChanged() {
   const query = _buildQuery();
   if (!query) return;
 
-  const lrc = await _fetchLRC(query);
+  // Già trovati in passato: niente rete (più veloce e meno dati inviati a lrclib).
+  const lrc = _cacheGet(query.cacheKey) || await _fetchLRC(query);
   if (token !== _fetchToken) return; // il brano è già cambiato di nuovo, scarta risultato
+  if (lrc) _cachePut(query.cacheKey, lrc);
 
   if (!lrc) {
     _hideLyrics();
@@ -82,69 +84,188 @@ export function applyLyricsSetting() {
   }
 }
 
+/* ── Pulizia nomi ────────────────────────────────────────────────
+   I titoli YouTube e i nomi file sono pieni di rumore ("(Official Video)",
+   "[HD]", "feat. X", "- Topic", numeri di traccia…) che impedisce il match
+   su lrclib. Versioni diverse (Live, Remix, Acoustic) NON si tolgono:
+   hanno testi sincronizzati diversi.                                      */
+const NOISE_RE = /\b(official|ufficiale|video|audio|lyrics?|visuali[sz]er|hd|hq|4k|8k|mv|clip|remaster(?:ed)?|explicit|testo)\b/i;
+const FEAT_RE  = /\b(feat|ft|featuring|prod)\b\.?/i;
+
+function _cleanTitle(raw) {
+  return String(raw || '')
+    .replace(/[(\[{【「『][^)\]}】」』]*[)\]}】」』]/g, m => (NOISE_RE.test(m) || FEAT_RE.test(m)) ? ' ' : m)
+    .replace(/\s+(feat|ft|featuring)\.?\s+.*$/i, '')                 // "Titolo feat. X"
+    .replace(/\s*[|｜]\s*.*$/, '')                                    // "Titolo | Canale"
+    .replace(/\s+(official|lyrics?|audio|video)(\s+(video|audio|music video))?\s*$/i, '')
+    .replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function _cleanArtist(raw) {
+  return String(raw || '')
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/vevo$/i, '')
+    .replace(/\s+official(\s+(channel|music))?$/i, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+const SEP_RE = /\s+[-–—]\s+/;
+
+/** "Artista - Titolo" → candidati {artist, track}; fallback su uploader/tag; ultimo: solo titolo. */
+function _candidates(titleRaw, artistHint) {
+  const t     = _cleanTitle(titleRaw);
+  const hint  = _cleanArtist(artistHint);
+  const parts = t.split(SEP_RE);
+  const out   = [];
+
+  if (hint && t) out.push({ artist: hint, track: t });                      // uploader/tag come artista
+  if (parts.length >= 2) {
+    out.unshift({ artist: _cleanArtist(parts[0]), track: parts.slice(1).join(' - ') }); // "Artista - Titolo"
+    if (parts.length === 2) out.push({ artist: _cleanArtist(parts[1]), track: parts[0] }); // "Titolo - Artista"
+  }
+  out.push({ artist: '', track: parts.length >= 2 ? parts.slice(1).join(' - ') : t }); // solo titolo
+
+  // niente duplicati / candidati vuoti
+  const seen = new Set();
+  return out.filter(c => c.track && !seen.has(_norm(c.artist + '|' + c.track)) && seen.add(_norm(c.artist + '|' + c.track)));
+}
+
+function _norm(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Somiglianza 0..1 tra due stringhe (coseno sui token). */
+function _sim(a, b) {
+  const A = new Set(_norm(a).split(' ').filter(Boolean));
+  const B = new Set(_norm(b).split(' ').filter(Boolean));
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  A.forEach(t => { if (B.has(t)) inter++; });
+  return inter / Math.sqrt(A.size * B.size);
+}
+
 /* ── Costruzione query in base a locale/YouTube ─────────────────── */
 function _buildQuery() {
   if (store.currentYTId && store.currentYTItem) {
-    const { title, uploader, duration } = store.currentYTItem;
-    // I titoli YouTube spesso contengono "Artista - Titolo": proviamo a separare.
-    const { artist, track } = _splitArtistTitle(title, uploader);
-    return { track_name: track, artist_name: artist, duration: duration || undefined };
+    const { id, title, uploader, duration } = store.currentYTItem;
+    return {
+      cands: _candidates(title, uploader),
+      duration: duration || 0,
+      cacheKey: `yt:${id}`,
+    };
   }
 
   if (store.currentIdx !== -1 && store.playlist[store.currentIdx]) {
-    const file = store.playlist[store.currentIdx].file;
-    const raw  = file.name.replace(/\.[^/.]+$/, '').replaceAll('_', ' ');
-    const { artist, track } = _splitArtistTitle(raw, '');
-    return { track_name: track, artist_name: artist };
+    const t    = store.playlist[store.currentIdx];
+    const file = t.file;
+    const dur  = (isFinite(mediaEl.duration) && mediaEl.duration) || t.duration || 0;
+    const cands = [];
+
+    // Tag ID3/Vorbis (se già letti da jsmediatags): la fonte più affidabile
+    if (t.tags?.title) cands.push(...(t.tags.artist ? [{ artist: _cleanArtist(t.tags.artist), track: _cleanTitle(t.tags.title) }] : []));
+
+    // Nome file: "05 - Artista - Titolo.mp3", "Artista_-_Titolo", …
+    const raw = file.name.replace(/\.[^/.]+$/, '').replaceAll('_', ' ').replace(/^\s*\d{1,3}\s*[-._)]*\s+/, '');
+    cands.push(..._candidates(raw, ''));
+    if (t.tags?.title) cands.push({ artist: '', track: _cleanTitle(t.tags.title) });
+
+    return { cands, duration: dur, cacheKey: `local:${file.name}:${file.size}` };
   }
 
   return null;
 }
 
-/** Euristica: "Artista - Titolo" oppure fallback su uploader/nome intero come titolo. */
-function _splitArtistTitle(raw, fallbackArtist) {
-  const cleaned = raw.replace(/\s*\(.*?(official|video|audio|lyrics|hd|4k).*?\)\s*/gi, '').trim();
-  const parts   = cleaned.split(/\s+-\s+/);
-  if (parts.length >= 2) {
-    return { artist: parts[0].trim(), track: parts.slice(1).join(' - ').trim() };
+/* ── Fetch lrclib.net ────────────────────────────────────────────
+   Per ogni candidato: /get esatto (artista+titolo+durata), poi /search per
+   campi; infine una ricerca libera "q". Ogni risultato della ricerca è
+   valutato (titolo, artista, durata): meglio nessun testo che uno sbagliato. */
+const REQUEST_TIMEOUT_MS = 8000;
+const MIN_SCORE          = 3.5;
+
+async function _getJSON(path, params) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, String(v)); });
+
+  const ctrl  = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${LRCLIB_BASE}/${path}?${qs}`, { signal: ctrl.signal });
+    return res.ok ? await res.json() : null;
+  } catch (err) {
+    console.warn(`[lyrics] errore /${path}:`, err.name === 'AbortError' ? 'timeout' : err);
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
-  return { artist: fallbackArtist || '', track: cleaned };
 }
 
-/* ── Fetch lrclib.net (match esatto, poi fallback su search) ─────── */
-async function _fetchLRC({ track_name, artist_name, duration }) {
-  if (!track_name) return null;
+function _pickBest(list, cand, duration) {
+  if (!Array.isArray(list)) return null;
 
-  try {
-    const params = new URLSearchParams({ track_name });
-    if (artist_name) params.set('artist_name', artist_name);
-    if (duration)    params.set('duration', String(Math.round(duration)));
+  let best = null, bestScore = 0;
+  for (const r of list) {
+    if (!r.syncedLyrics) continue;
+    const nameSim   = _sim(r.trackName || r.name, cand.track);
+    const artistSim = cand.artist ? _sim(r.artistName, cand.artist) : 0.5; // artista ignoto: neutro
+    if (nameSim < 0.6) continue;                      // titolo diverso
+    if (cand.artist && artistSim < 0.34) continue;    // artista chiaramente diverso
 
-    const res = await fetch(`${LRCLIB_BASE}/get?${params.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data.syncedLyrics) return data.syncedLyrics;
+    let score = nameSim * 3 + artistSim * 2;
+    if (duration && r.duration) {
+      const d = Math.abs(r.duration - duration);
+      score += d <= 2 ? 3 : d <= 5 ? 2 : d <= 10 ? 1 : d > 30 ? -2 : 0;
     }
-  } catch (err) {
-    console.warn('[lyrics] errore /get:', err);
+    if (score > bestScore) { best = r; bestScore = score; }
+  }
+  return bestScore >= MIN_SCORE ? best : null;
+}
+
+async function _fetchLRC({ cands, duration }) {
+  if (!cands?.length) return null;
+
+  const tried = cands.slice(0, 2);
+  for (let i = 0; i < tried.length; i++) {
+    const c = tried[i];
+
+    if (i === 0 && c.artist) {                        // match esatto (lrclib tollera ±2 s di durata)
+      const exact = await _getJSON('get', { track_name: c.track, artist_name: c.artist, duration: duration && Math.round(duration) });
+      if (exact?.syncedLyrics) return exact.syncedLyrics;
+    }
+
+    const hit = _pickBest(await _getJSON('search', { track_name: c.track, artist_name: c.artist }), c, duration);
+    if (hit) return hit.syncedLyrics;
   }
 
-  // Fallback: ricerca libera, prendi il primo risultato con syncedLyrics
-  try {
-    const params = new URLSearchParams({ track_name });
-    if (artist_name) params.set('artist_name', artist_name);
-
-    const res = await fetch(`${LRCLIB_BASE}/search?${params.toString()}`);
-    if (res.ok) {
-      const results = await res.json();
-      const hit = results.find(r => r.syncedLyrics);
-      if (hit) return hit.syncedLyrics;
-    }
-  } catch (err) {
-    console.warn('[lyrics] errore /search:', err);
+  // Ultima chance: ricerca libera (gestisce campi invertiti o artista sbagliato);
+  // il risultato è valutato contro TUTTI i candidati, in qualunque orientamento.
+  const first = cands[0];
+  const list  = await _getJSON('search', { q: `${first.artist} ${first.track}`.trim() });
+  for (const c of cands) {
+    const hit = _pickBest(list, c, duration);
+    if (hit) return hit.syncedLyrics;
   }
-
   return null;
+}
+
+/* ── Cache persistente dei lyrics trovati (ultimi 80 brani) ─────── */
+const CACHE_KEY = 'grugofy_lyrics_cache';
+const CACHE_MAX = 80;
+
+function _cacheRead() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch { return {}; }
+}
+
+function _cacheGet(key) {
+  return _cacheRead()[key] || null;
+}
+
+function _cachePut(key, lrc) {
+  const cache = _cacheRead();
+  delete cache[key];                       // il più recente va in fondo
+  cache[key] = lrc;
+  Object.keys(cache).slice(0, Math.max(0, Object.keys(cache).length - CACHE_MAX)).forEach(k => delete cache[k]);
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* spazio esaurito: si rifà dalla rete */ }
 }
 
 /* ── Parsing LRC → array ordinato { time, text } ──────────────────── */
