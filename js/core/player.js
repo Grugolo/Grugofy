@@ -154,6 +154,15 @@ function _seekToSeconds(sec) {
   }
 }
 
+/** Lista YouTube (risultati ricerca o importati) che contiene il brano corrente, con la sua posizione. */
+function _ytContext() {
+  for (const list of [store.ytResults, store.imported]) {
+    const idx = list.findIndex(r => r.id === store.currentYTId);
+    if (idx !== -1) return { list, idx };
+  }
+  return { list: store.ytResults, idx: -1 };
+}
+
 function _hasContent() {
   return !!store.currentYTId || store.currentIdx !== -1;
 }
@@ -502,17 +511,15 @@ export function playNext() {
   if (_dequeueNext()) return true;
 
   if (store.currentYTId) {
-    if (store.shuffleMode > 0 && store.ytResults.length > 1) {
-      const curIdx = store.ytResults.findIndex(r => r.id === store.currentYTId);
-      let rndIdx;
-      do { rndIdx = Math.floor(Math.random() * store.ytResults.length); }
-      while (rndIdx === curIdx);
-      playYT(store.ytResults[rndIdx]);
+    const { list, idx } = _ytContext();
+    if (store.shuffleMode > 0 && list.length > 1) {
+      let rnd;
+      do { rnd = Math.floor(Math.random() * list.length); } while (rnd === idx);
+      playYT(list[rnd]);
       return true;
     }
-    const curIdx = store.ytResults.findIndex(r => r.id === store.currentYTId);
-    if (curIdx !== -1 && curIdx + 1 < store.ytResults.length) {
-      playYT(store.ytResults[curIdx + 1]);
+    if (idx !== -1 && idx + 1 < list.length) {
+      playYT(list[idx + 1]);
       return true;
     }
     return false;
@@ -564,10 +571,10 @@ export function playPrev() {
     playLocal(store.currentIdx - 1);
     return;
   }
-  if (store.currentYTId && store.ytResults.length > 1) {
-    const curIdx = store.ytResults.findIndex(r => r.id === store.currentYTId);
-    if (curIdx > 0) {
-      playYT(store.ytResults[curIdx - 1]);
+  if (store.currentYTId) {
+    const { list, idx } = _ytContext();
+    if (idx > 0) {
+      playYT(list[idx - 1]);
       return;
     }
   }
