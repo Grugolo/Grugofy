@@ -1,12 +1,14 @@
 // ── importModal.js ───────────────────────────────────────────────
 // Modale "+": scegli tra file locali (audio/video/playlist .txt) o
 // import diretto da testo libero — una riga per elemento (Invio va a capo,
-// si conferma solo col pulsante), ciascuna può essere: un link YouTube (video o playlist), una riga CSV
-// "Titolo, ytid, [durata]", o una query testuale (ricerca automatica).
+// si conferma solo col pulsante), ciascuna può essere: un link YouTube
+// (video, playlist, lista anonima), un link Spotify (brano, album, playlist),
+// una riga CSV "Titolo, ytid, [durata]", o una query testuale (ricerca automatica).
+// I brani importati finiscono nella libreria (gruppo "Importati"), non nella coda.
 
-import { showToast }                from '../utils.js';
-import { parseLinesToQueueItems, addToQueue, splitLinkLines } from '../core/queue.js';
-import { getSetting, setSettings } from '../core/settings.js';
+import { showToast }                           from '../utils.js';
+import { parseLinesToQueueItems, splitLinkLines } from '../core/queue.js';
+import { addToLibrary, revealImported }        from '../modules/imported.js';
 
 const modal        = document.getElementById('importModal');
 const backdrop      = document.getElementById('importModalBackdrop');
@@ -17,9 +19,6 @@ const folderInput   = document.getElementById('folderInput');
 const ytUrlInput    = document.getElementById('importYtUrl');
 const btnYtSubmit   = document.getElementById('importYtSubmitBtn');
 const ytStatus      = document.getElementById('importYtStatus');
-const atTopInput    = document.getElementById('importAtTop');
-
-atTopInput.addEventListener('change', () => setSettings({ importAtTop: atTopInput.checked }));
 
 btnOpen.onclick  = () => openModal();
 btnClose.onclick = () => closeModal();
@@ -32,7 +31,7 @@ btnChooseFile.onclick = () => folderInput.click();
 // già gestito da localFiles.js sull'evento onchange dell'input).
 folderInput.addEventListener('change', () => closeModal());
 
-/* ── Opzione 2: righe libere — link YouTube, CSV, o query testuale ── */
+/* ── Opzione 2: righe libere → libreria ─────────────────────────── */
 btnYtSubmit.onclick = async () => {
   // Una riga per elemento, ma ogni "https://" apre comunque un nuovo elemento
   // (si possono incollare tanti link di seguito, anche senza a capo).
@@ -43,24 +42,28 @@ btnYtSubmit.onclick = async () => {
   btnYtSubmit.disabled = true;
   _setStatus(`Elaborazione di ${lines.length} riga/e…`);
 
+  const errors = [];
   let items = [];
   try {
-    items = await parseLinesToQueueItems(lines);
+    items = await parseLinesToQueueItems(lines, {
+      errors,
+      onProgress: (done, total, name) =>
+        _setStatus(`Spotify${name ? ` «${name}»` : ''}: cerco su YouTube ${done}/${total}…`),
+    });
   } catch (err) {
     console.error('[importModal] errore import:', err);
   }
 
   if (items.length > 0) {
-    const top = atTopInput.checked;
-    addToQueue(items, top); // un solo notify per tutto il batch
+    const { added, duplicates } = addToLibrary(items);
+    const notes = [duplicates ? `${duplicates} già present${duplicates === 1 ? 'e' : 'i'}` : '', errors[0] || ''].filter(Boolean);
 
-    const skipped = lines.length - items.length;
-    _setStatus(`Aggiunti ${items.length} brano/i ${top ? 'in cima alla' : 'alla'} coda${skipped > 0 ? ` (${skipped} riga/e non riconosciute)` : ''}.`);
-    showToast(`+${items.length} ${top ? 'in cima ↑' : 'in coda'}`);
+    _setStatus(`Aggiunti ${added} brano/i alla libreria${notes.length ? ` (${notes.join('; ')})` : ''}.`);
+    showToast(`+${added} in libreria`);
     ytUrlInput.value = '';
-    setTimeout(closeModal, 1200);
+    setTimeout(() => { closeModal(); revealImported(); }, 1200);
   } else {
-    _setStatus('Nessun brano trovato per le righe inserite.');
+    _setStatus(errors[0] || 'Nessun brano trovato per le righe inserite.');
   }
 
   btnYtSubmit.disabled = false;
@@ -68,7 +71,6 @@ btnYtSubmit.onclick = async () => {
 
 /* ── Helpers ────────────────────────────────────────────────────── */
 function openModal() {
-  atTopInput.checked = !!getSetting('importAtTop');
   modal.classList.remove('hidden');
   ytStatus.textContent = '';
   ytUrlInput.focus();
