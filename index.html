@@ -119,10 +119,10 @@
 
       <div class="modal-divider">oppure</div>
 
-      <label class="modal-label" for="importYtUrl">Una riga per elemento: link YouTube, CSV "Titolo, ytid, durata" o titolo brano</label>
-      <textarea id="importYtUrl" rows="4" placeholder="https://www.youtube.com/watch?v=…&#10;https://www.youtube.com/playlist?list=…&#10;Bohemian Rhapsody, dQw4w9WgXcQ, 354&#10;Nome canzone da cercare" autocomplete="off"></textarea>
-      <label class="modal-check"><input type="checkbox" id="importAtTop"> Aggiungi in cima alla coda</label>
-      <button id="importYtSubmitBtn" class="modal-option modal-option--accent">Importa da YouTube</button>
+      <label class="modal-label" for="importYtUrl">Una riga per elemento: link YouTube o Spotify (brano, album, playlist), CSV "Titolo, ytid, durata" o titolo brano</label>
+      <textarea id="importYtUrl" rows="4" placeholder="https://www.youtube.com/watch?v=…&#10;https://www.youtube.com/playlist?list=…&#10;https://open.spotify.com/playlist/…&#10;Bohemian Rhapsody, dQw4w9WgXcQ, 354&#10;Nome canzone da cercare" autocomplete="off"></textarea>
+      <button id="importYtSubmitBtn" class="modal-option modal-option--accent">Importa nella libreria</button>
+      <p class="settings-hint">I link Spotify sono letti tramite il proxy pubblico allorigins.win (vede il link che importi) e ogni brano è cercato su YouTube (100 unità di quota a brano, poi in cache).</p>
       <div id="importYtStatus" class="modal-status"></div>
     </div>
   </div>
@@ -205,9 +205,9 @@
       <details class="settings-guide">
         <summary>Guida rapida</summary>
         <ul>
-          <li><b>Aggiungere brani:</b> con <b>+</b> carichi file o cartelle locali, oppure incolli link YouTube (video, playlist, lista anonima), titoli da cercare o righe <i>titolo, id, durata</i>. Puoi incollare molti link di seguito.</li>
+          <li><b>Aggiungere brani:</b> con <b>+</b> carichi file o cartelle locali, oppure incolli link YouTube o Spotify (brano, album, playlist), titoli da cercare o righe <i>titolo, id, durata</i>. Puoi incollare molti link di seguito. I brani importati compaiono nella libreria, gruppo «Importati»: da lì toccali per ascoltarli o accodali.</li>
           <li><b>Cercare:</b> scrivi nella barra in alto; tocca un risultato (anche la copertina) per ascoltarlo.</li>
-          <li><b>Coda:</b> <b>+</b> accoda in fondo, swipe a destra in cima, swipe a sinistra in fondo. Riordina con le frecce o con ☰. <b>LINK</b> condivide la coda come lista YouTube (max 50 brani). Dal <b>+</b> spunta «in cima» per aggiungere prima di tutto; per le playlist salvate usa <b>IN CIMA</b>.</li>
+          <li><b>Coda:</b> <b>+</b> accoda in fondo, swipe a destra in cima, swipe a sinistra in fondo. Riordina con le frecce o con ☰. <b>LINK</b> condivide la coda come lista YouTube (max 50 brani). Per le playlist salvate, <b>CARICA</b> accoda in fondo e <b>IN CIMA</b> davanti a tutto.</li>
           <li><b>Player espanso:</b> tocca il titolo nella barra per aprirlo, swipe in basso per chiuderlo, swipe laterale per precedente/successivo. Trascina la maniglia sotto il riquadro per ridimensionarlo.</li>
           <li><b>Gesti sul riquadro:</b> tap = play/pausa; doppio tap a destra +10 s, a sinistra −5 s; tieni premuto a destra per la velocità accelerata.</li>
           <li><b>In alto sul riquadro:</b> il chip cambia la velocità (0.75x–2x), <b>LINK</b> copia o condivide il link del brano.</li>
