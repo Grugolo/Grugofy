@@ -5,6 +5,7 @@
 
 import { store }        from './store.js';
 import { showToast, parseISO8601, shareOrCopy } from '../utils.js';
+import { isSpotifyLink, fetchSpotifyTracks } from '../modules/spotify.js';
 import { saveState }    from './persist.js';
 import { emit, EV }     from './events.js';
 import { fetchYT, fetchDurations } from '../modules/ytApi.js';
@@ -192,7 +193,8 @@ export function deletePlaylist(name) {
 export async function importPlaylistFromLines(name, lines) {
   if (!lines || !lines.length) return;
 
-  const parsedItems = [];
+  const parsedItems   = [];
+  const spotifyErrors = [];
 
   for (const rawLine of splitLinkLines(lines)) {
     const line = rawLine.replace(/\r/g, '').trim();
@@ -202,9 +204,14 @@ export async function importPlaylistFromLines(name, lines) {
 
     const parts = line.split(',').map(p => p.trim());
 
+    // 0. Link Spotify (brano, album, playlist)
+    if (isSpotifyLink(line)) {
+      (await _resolveSpotifyLine(line, { errors: spotifyErrors }))
+        .forEach(it => parsedItems.push({ yt: true, id: it.id, title: it.title, duration: it.duration || 0 }));
+    }
     // 1. Link YouTube (video, playlist, lista anonima watch_videos): va controllato
     //    PRIMA del CSV, perché i link watch_videos contengono virgole.
-    if (_isYouTubeLink(line)) {
+    else if (_isYouTubeLink(line)) {
       const items = await fetchYouTubeItemsFromUrl(line);
       items.forEach(it => parsedItems.push({ yt: true, id: it.id, title: it.title, duration: it.duration || 0 }));
     }
@@ -236,7 +243,7 @@ export async function importPlaylistFromLines(name, lines) {
   }
 
   if (!parsedItems.length) {
-    showToast('Nessun brano valido trovato nel file');
+    showToast(spotifyErrors[0] || 'Nessun brano valido trovato nel file');
     return;
   }
 
@@ -262,7 +269,7 @@ export async function importPlaylistFromLines(name, lines) {
  * @param {string[]} lines
  * @returns {Promise<Array<object>>}
  */
-export async function parseLinesToQueueItems(lines) {
+export async function parseLinesToQueueItems(lines, { onProgress, errors } = {}) {
   if (!lines || !lines.length) return [];
 
   const results = [];
@@ -272,6 +279,12 @@ export async function parseLinesToQueueItems(lines) {
     if (!line || line.startsWith('#')) continue;
 
     const parts = line.split(',').map(p => p.trim());
+
+    // 0. Link Spotify (brano, album, playlist): letti e cercati su YouTube
+    if (isSpotifyLink(line)) {
+      results.push(...await _resolveSpotifyLine(line, { onProgress, errors }));
+      continue;
+    }
 
     // 1. Link YouTube (video, playlist, lista anonima watch_videos): prima del CSV,
     //    perché i link watch_videos contengono virgole. Riusa il parser dei link,
@@ -332,6 +345,72 @@ async function _fillMissingDurations(items) {
  * "audio ufficiale". Se nessuno corrisponde, usa il primo risultato
  * normale — non blocchiamo mai una ricerca solo per questa preferenza.
  */
+/* ── Spotify → YouTube ───────────────────────────────────────────
+   Ogni brano Spotify (artista + titolo) viene cercato su YouTube: 100 unità
+   di quota a ricerca. Per non pagarle due volte l'esito è in cache
+   (localStorage, ultimi SP_CACHE_MAX brani).                              */
+const SP_CACHE_KEY = 'grugofy_sp_cache';
+const SP_CACHE_MAX = 500;
+const SP_PARALLEL  = 3;
+
+const _firstArtist = a => (a || '').split(',')[0].trim();
+const _spKey = t => `${_firstArtist(t.artist)}|${t.title}`.toLowerCase().replace(/\s+/g, ' ').trim();
+
+function _spCacheRead() {
+  try { return JSON.parse(localStorage.getItem(SP_CACHE_KEY)) || {}; } catch { return {}; }
+}
+
+function _spCachePut(key, item) {
+  const cache = _spCacheRead();
+  delete cache[key];
+  cache[key] = item;
+  const extra = Object.keys(cache).length - SP_CACHE_MAX;
+  if (extra > 0) Object.keys(cache).slice(0, extra).forEach(k => delete cache[k]);
+  try { localStorage.setItem(SP_CACHE_KEY, JSON.stringify(cache)); } catch { /* spazio esaurito: si cerca di nuovo */ }
+}
+
+async function _youtubeForSpotify(track) {
+  const key    = _spKey(track);
+  const cached = _spCacheRead()[key];
+  if (cached) return { ...cached };
+
+  const query = [_firstArtist(track.artist), track.title].filter(Boolean).join(' - ');
+  const item  = await _searchBestResult(query);
+  if (item) _spCachePut(key, item);
+  return item;
+}
+
+/** Link Spotify → brani YouTube (stesso ordine). Gli errori vanno in `errors`, mai lanciati. */
+async function _resolveSpotifyLine(line, { onProgress, errors } = {}) {
+  let sp;
+  try {
+    sp = await fetchSpotifyTracks(line);
+  } catch (err) {
+    errors?.push(err.message);
+    return [];
+  }
+
+  const total = sp.tracks.length;
+  const found = new Array(total);
+  let done = 0;
+  onProgress?.(0, total, sp.name);
+
+  await _mapLimit(sp.tracks, SP_PARALLEL, async (track, i) => {
+    try { found[i] = await _youtubeForSpotify(track); } catch { /* brano saltato */ }
+    onProgress?.(++done, total, sp.name);
+  });
+
+  if (!found.some(Boolean)) errors?.push('Nessun brano trovato su YouTube per questo link Spotify');
+  return found.filter(Boolean);
+}
+
+/** Come Promise.all(arr.map(fn)) ma con al massimo `limit` esecuzioni in parallelo. */
+async function _mapLimit(arr, limit, fn) {
+  let next = 0;
+  const worker = async () => { while (next < arr.length) { const i = next++; await fn(arr[i], i); } };
+  await Promise.all(Array.from({ length: Math.min(limit, arr.length) }, worker));
+}
+
 async function _searchBestResult(query) {
   const wantOfficial = getSetting('preferOfficialAudio');
   const maxResults = wantOfficial ? 5 : 1;
