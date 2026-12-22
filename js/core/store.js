@@ -28,6 +28,7 @@ export const store = {
   currentYTId:   null,
   currentYTItem: null,  // oggetto YT corrente (per cronologia e shuffle)
   ytResults:     [],
+  imported:      [],   // brani YouTube/Spotify importati dal modale "+" (gruppo "Importati" della libreria)
 };
 
 /**
