@@ -4,9 +4,9 @@
 // si conferma solo col pulsante), ciascuna può essere: un link YouTube (video o playlist), una riga CSV
 // "Titolo, ytid, [durata]", o una query testuale (ricerca automatica).
 
-import { store }                    from '../core/store.js';
 import { showToast }                from '../utils.js';
-import { parseLinesToQueueItems, queueChanged, splitLinkLines } from '../core/queue.js';
+import { parseLinesToQueueItems, addToQueue, splitLinkLines } from '../core/queue.js';
+import { getSetting, setSettings } from '../core/settings.js';
 
 const modal        = document.getElementById('importModal');
 const backdrop      = document.getElementById('importModalBackdrop');
@@ -17,6 +17,9 @@ const folderInput   = document.getElementById('folderInput');
 const ytUrlInput    = document.getElementById('importYtUrl');
 const btnYtSubmit   = document.getElementById('importYtSubmitBtn');
 const ytStatus      = document.getElementById('importYtStatus');
+const atTopInput    = document.getElementById('importAtTop');
+
+atTopInput.addEventListener('change', () => setSettings({ importAtTop: atTopInput.checked }));
 
 btnOpen.onclick  = () => openModal();
 btnClose.onclick = () => closeModal();
@@ -48,12 +51,12 @@ btnYtSubmit.onclick = async () => {
   }
 
   if (items.length > 0) {
-    items.forEach(item => store.queue.push(item));
-    queueChanged(); // un solo notify per tutto il batch
+    const top = atTopInput.checked;
+    addToQueue(items, top); // un solo notify per tutto il batch
 
     const skipped = lines.length - items.length;
-    _setStatus(`Aggiunti ${items.length} brano/i alla coda${skipped > 0 ? ` (${skipped} riga/e non riconosciute)` : ''}.`);
-    showToast(`+${items.length} in coda`);
+    _setStatus(`Aggiunti ${items.length} brano/i ${top ? 'in cima alla' : 'alla'} coda${skipped > 0 ? ` (${skipped} riga/e non riconosciute)` : ''}.`);
+    showToast(`+${items.length} ${top ? 'in cima ↑' : 'in coda'}`);
     ytUrlInput.value = '';
     setTimeout(closeModal, 1200);
   } else {
@@ -65,6 +68,7 @@ btnYtSubmit.onclick = async () => {
 
 /* ── Helpers ────────────────────────────────────────────────────── */
 function openModal() {
+  atTopInput.checked = !!getSetting('importAtTop');
   modal.classList.remove('hidden');
   ytStatus.textContent = '';
   ytUrlInput.focus();

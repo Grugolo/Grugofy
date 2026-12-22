@@ -47,6 +47,9 @@ Grugofy-main/
 
 
 
+### Cronologia ascolti (opzionale)
+Disattivata di default (Impostazioni → "Registra cronologia ascolti"). Un brano conta dopo 30 s di posizione (o metà brano se più corto). I dati restano nel `localStorage` (una chiave per mese, `grugofy_hist_AAAA-MM`) e si esportano in `.txt` (TSV: data, ora, sorgente, id, artista, titolo, durata). Esporta e svuota ogni tanto: il `localStorage` ha circa 5 MB.
+
 ### Sicurezza e privacy
 - Nessun account, cookie propri, analytics o backend: coda, playlist, impostazioni e ultima sessione stanno solo nel `localStorage` del browser (in chiaro). I file locali non lasciano mai il dispositivo.
 - Servizi esterni contattati: YouTube Data API (`googleapis.com`: ricerche, id, chiave API), player YouTube incorporato (`youtube.com`, `ytimg.com`, `googlevideo.com`), `lrclib.net` (lyrics: artista e titolo, anche dei file locali; disattivabile nelle impostazioni).

@@ -301,6 +301,8 @@ function _extractCover(file, idx) {
     _probe(done => {
       jsmediatags.read(file, {
         onSuccess(tag) {
+          const { title, artist, album } = tag.tags;
+          if (store.playlist[idx]) store.playlist[idx].tags = { title, artist, album }; // usati anche per i lyrics
           const pic = tag.tags.picture;
           if (pic) {
             const blob = new Blob([new Uint8Array(pic.data)], { type: pic.format });

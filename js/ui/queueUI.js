@@ -145,10 +145,12 @@ export function renderPlaylists() {
       </span>
       <div style="display:flex;gap:12px;margin-left:10px;align-items:center;">
         <button data-del aria-label="Elimina">${_iconX()}</button>
+        <button data-top style="color:var(--text-dim);font-weight:700;font-size:.7rem;">IN CIMA</button>
         <button data-load style="color:var(--accent);font-weight:700;font-size:.7rem;">CARICA</button>
       </div>`;
 
     div.querySelector('[data-load]').onclick = () => loadPlaylistIntoQueue(name);
+    div.querySelector('[data-top]').onclick  = () => loadPlaylistIntoQueue(name, true);
     div.querySelector('[data-del]').onclick  = () => {
       if (confirm(`Eliminare "${name}"?`)) deletePlaylist(name);
     };

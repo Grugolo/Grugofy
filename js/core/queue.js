@@ -46,6 +46,13 @@ export function queueChanged() {
   emit(EV.QUEUE_CHANGE);
 }
 
+/** Aggiunge più elementi in blocco, in cima o in fondo (ordine preservato), con un solo notify. */
+export function addToQueue(items, top = false) {
+  if (!items.length) return;
+  top ? store.queue.unshift(...items) : store.queue.push(...items);
+  queueChanged();
+}
+
 export function enqueue(item, top = false) {
   top ? store.queue.unshift(item) : store.queue.push(item);
   showToast(top ? 'In cima ↑' : 'In fondo ↓');
@@ -142,12 +149,14 @@ export function saveHistoryAsPlaylist(name) {
   showToast('Cronologia salvata');
 }
 
-export function loadPlaylistIntoQueue(name) {
+export function loadPlaylistIntoQueue(name, top = false) {
   const all = loadPlaylists();
   if (!all[name]) return;
+
+  const items = [];
   all[name].forEach(s => {
     if (s.yt) {
-      store.queue.push({
+      items.push({
         type:     'youtube',
         id:       s.id,
         title:    s.title,
@@ -156,11 +165,12 @@ export function loadPlaylistIntoQueue(name) {
       });
     } else {
       const match = store.playlist.find(x => x.file.name === s.n && x.folder === s.f);
-      if (match) store.queue.push(match);
+      if (match) items.push(match);
     }
   });
-  queueChanged();
-  showToast('Caricata!');
+
+  addToQueue(items, top);
+  showToast(top ? 'Caricata in cima ↑' : 'Caricata!');
 }
 
 export function deletePlaylist(name) {

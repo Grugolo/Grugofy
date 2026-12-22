@@ -11,6 +11,8 @@ const DEFAULTS = {
   holdRate:          2,     // velocità durante il long-press sul terzo destro del riquadro
   suggestChannel:    true,  // suggeriti: stesso canale (≈3 unità quota)
   suggestSimilar:    true,  // suggeriti: simili via ricerca (100 unità quota per brano)
+  historyEnabled:    false, // registra la cronologia degli ascolti (esportabile in .txt)
+  importAtTop:       false, // import dal modale "+": in cima alla coda invece che in fondo
   lyricsEnabled:     true,  // lyrics sincronizzati (fetch + poll); disattivati = nessun costo
   preferOfficialAudio: true, // nella selezione automatica per query, privilegia audio ufficiale (Topic / "official audio")
 };

@@ -122,6 +122,7 @@
 
       <label class="modal-label" for="importYtUrl">Una riga per elemento: link YouTube, CSV "Titolo, ytid, durata" o titolo brano</label>
       <textarea id="importYtUrl" rows="4" placeholder="https://www.youtube.com/watch?v=…&#10;https://www.youtube.com/playlist?list=…&#10;Bohemian Rhapsody, dQw4w9WgXcQ, 354&#10;Nome canzone da cercare" autocomplete="off"></textarea>
+      <label class="modal-check"><input type="checkbox" id="importAtTop"> Aggiungi in cima alla coda</label>
       <button id="importYtSubmitBtn" class="modal-option modal-option--accent">Importa da YouTube</button>
       <div id="importYtStatus" class="modal-status"></div>
     </div>
@@ -189,17 +190,31 @@
         <input type="checkbox" id="settingPreferOfficialAudio" class="settings-switch">
       </div>
       <p class="settings-hint">Quando una riga importata è solo testo (nessun link o ID), viene cercata su YouTube: se attivo, tra i primi risultati si preferisce un canale "Topic" o un titolo con "official audio".</p>
+      <div class="settings-row settings-row--switch">
+        <label for="settingHistory">Registra cronologia ascolti</label>
+        <input type="checkbox" id="settingHistory" class="settings-switch">
+      </div>
+      <p class="settings-hint">Salva data, ora e brano di ogni ascolto (dopo 30 s) solo su questo dispositivo; si esporta in .txt per statistiche.</p>
+      <div class="settings-row settings-row--history">
+        <span id="historyCount" class="settings-value"></span>
+        <div class="settings-actions">
+          <button id="historyExportBtn" class="pill-btn" type="button">ESPORTA .TXT</button>
+          <button id="historyClearBtn" class="pill-btn pill-btn--danger" type="button">SVUOTA</button>
+        </div>
+      </div>
+
       <details class="settings-guide">
         <summary>Guida rapida</summary>
         <ul>
           <li><b>Aggiungere brani:</b> con <b>+</b> carichi file o cartelle locali, oppure incolli link YouTube (video, playlist, lista anonima), titoli da cercare o righe <i>titolo, id, durata</i>. Puoi incollare molti link di seguito.</li>
           <li><b>Cercare:</b> scrivi nella barra in alto; tocca un risultato (anche la copertina) per ascoltarlo.</li>
-          <li><b>Coda:</b> <b>+</b> accoda in fondo, swipe a destra in cima, swipe a sinistra in fondo. Riordina con le frecce o con ☰. <b>LINK</b> condivide la coda come lista YouTube (max 50 brani).</li>
+          <li><b>Coda:</b> <b>+</b> accoda in fondo, swipe a destra in cima, swipe a sinistra in fondo. Riordina con le frecce o con ☰. <b>LINK</b> condivide la coda come lista YouTube (max 50 brani). Dal <b>+</b> spunta «in cima» per aggiungere prima di tutto; per le playlist salvate usa <b>IN CIMA</b>.</li>
           <li><b>Player espanso:</b> tocca il titolo nella barra per aprirlo, swipe in basso per chiuderlo, swipe laterale per precedente/successivo. Trascina la maniglia sotto il riquadro per ridimensionarlo.</li>
           <li><b>Gesti sul riquadro:</b> tap = play/pausa; doppio tap a destra +10 s, a sinistra −5 s; tieni premuto a destra per la velocità accelerata.</li>
           <li><b>In alto sul riquadro:</b> il chip cambia la velocità (0.75x–2x), <b>LINK</b> copia o condivide il link del brano.</li>
           <li><b>Sotto il riquadro:</b> lyrics sincronizzati e brani suggeriti (si attivano o spengono qui sopra).</li>
           <li><b>Shuffle:</b> a ogni pressione rimescola libreria e coda.</li>
+          <li><b>Cronologia:</b> se la attivi qui sopra, registra cosa ascolti (data e ora) e la esporti in .txt.</li>
         </ul>
       </details>
       <p class="settings-credits">Grugofy · <a href="https://github.com/USERNAME/Grugofy" target="_blank" rel="noopener">GitHub</a></p>
