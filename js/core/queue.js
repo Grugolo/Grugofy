@@ -80,6 +80,29 @@ export function dequeueNext() {
   return true;
 }
 
+/* ── Ordine precedente allo shuffle ──────────────────────────────
+   Alla prima pressione di shuffle si ricorda l'ordine della coda; quando lo
+   shuffle torna spento viene ripristinato. I brani aggiunti nel frattempo
+   restano in fondo; quelli già riprodotti o rimossi semplicemente non ci sono.
+   Un riordino manuale o lo svuotamento annullano il ripristino.            */
+let _queueSnapshot = null;
+
+export function snapshotQueueOrder() {
+  _queueSnapshot = [...store.queue];
+}
+
+export function restoreQueueOrder() {
+  if (!_queueSnapshot) return;
+
+  const rank = new Map();
+  _queueSnapshot.forEach((item, i) => { if (!rank.has(item)) rank.set(item, i); });
+  const pos = item => rank.has(item) ? rank.get(item) : Infinity;
+
+  store.queue.sort((a, b) => (pos(a) > pos(b)) - (pos(a) < pos(b))); // stabile: i nuovi mantengono l'ordine reciproco
+  _queueSnapshot = null;
+  queueChanged();
+}
+
 /** Riordina la coda in modo casuale (Fisher-Yates). */
 export function shuffleQueue() {
   const q = store.queue;
@@ -98,11 +121,13 @@ export function removeFromQueue(i) {
 
 export function clearQueue() {
   store.queue = [];
+  _queueSnapshot = null;
   queueChanged();
 }
 
 export function reorderQueue(from, to) {
   if (from === to) return;
+  _queueSnapshot = null; // riordino manuale: vince sull'ordine precedente allo shuffle
   const [item] = store.queue.splice(from, 1);
   store.queue.splice(to, 0, item);
   queueChanged();
