@@ -3,7 +3,7 @@
 
 import { getAllSettings, setSettings } from '../core/settings.js';
 import { getYTHeightPct, setYTHeightPct, refreshLayout } from './expandedPlayer.js';
-import { applyLyricsSetting }             from '../modules/lyrics.js';
+import { applyLyricsSetting, applyCaptionsSetting } from '../modules/lyrics.js';
 import { applySuggestionsSettings }       from '../modules/suggestions.js';
 import { historyCount, clearHistory, exportHistoryTxt, onTrackStart } from '../modules/history.js';
 
@@ -17,6 +17,7 @@ const debounceValueLabel = document.getElementById('settingSearchDebounceValue')
 const ytHeightInput      = document.getElementById('settingYTHeight');
 const ytHeightValueLabel = document.getElementById('settingYTHeightValue');
 const lyricsInput        = document.getElementById('settingLyrics');
+const captionsInput      = document.getElementById('settingCaptions');
 const historyInput       = document.getElementById('settingHistory');
 const historyCountEl     = document.getElementById('historyCount');
 const holdRateInput      = document.getElementById('settingHoldRate');
@@ -65,6 +66,11 @@ function _renderHistoryCount() {
   historyCountEl.textContent = `${n} ${n === 1 ? 'ascolto registrato' : 'ascolti registrati'}`;
 }
 
+captionsInput.addEventListener('change', () => {
+  setSettings({ captionsFallback: captionsInput.checked });
+  applyCaptionsSetting();
+});
+
 holdRateInput.addEventListener('input', () => {
   const rate = Number(holdRateInput.value);
   holdRateLabel.textContent = `${rate}x`;
@@ -94,6 +100,7 @@ function openModal() {
   debounceInput.value        = s.searchDebounceMs;
   providerYTInput.checked    = s.providerYouTube;
   lyricsInput.checked        = s.lyricsEnabled;
+  captionsInput.checked      = s.captionsFallback;
   historyInput.checked       = s.historyEnabled;
   _renderHistoryCount();
   holdRateInput.value        = s.holdRate;
