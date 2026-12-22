@@ -33,7 +33,10 @@ Grugofy-main/
 │   │   ├── settings.js    # Preferenze utente persistenti (localStorage)
 │   │   └── persist.js     # Salvataggio/ripristino sessione
 │   ├── modules/
+│   │   ├── history.js     # Cronologia di ascolto
+│   │   ├── imported.js    # Importazione da modale
 │   │   ├── localFiles.js  # Caricamento cartella, cover, durata, ingest condiviso (input + drag&drop)
+│   │   ├── spotify.js     # oembed spotify
 │   │   ├── youtube.js     # Ricerca YT e render risultati
 │   │   ├── ytApi.js       # Helper condiviso: fetch YT con fallback multi-chiave + fetchDurations (videos.list, cache)
 │   │   └── lyrics.js      # Lyrics sincronizzati (lrclib.net), overlay su player YT
