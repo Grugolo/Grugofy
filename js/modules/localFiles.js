@@ -186,7 +186,7 @@ export function makeTrackEl(item, path, idx, isYT = false) {
 
   const cover = document.createElement('div');
   cover.className = 'track-cover';
-  cover.id = `cov-${idx}`;
+  if (!isYT) _localCovers.set(idx, cover); // riferimento diretto: gli id `cov-N` collidevano con le righe YouTube
 
   if (isYT) {
     if (typeof item.thumb === 'string' && item.thumb.startsWith('https://')) cover.append(_coverImg(item.thumb));
@@ -323,7 +323,7 @@ function _extractCover(file, idx) {
             const blob = new Blob([new Uint8Array(pic.data)], { type: pic.format });
             const url  = URL.createObjectURL(blob);
             store.playlist[idx].cover = url;
-            _setCoverEl(`cov-${idx}`, url);
+            _setCoverEl(idx, url);
           }
           done();
         },
@@ -365,7 +365,7 @@ function _videoCover(file, idx) {
       ctx.drawImage(video, ox, oy, size, size, 0, 0, SIZE, SIZE);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
       store.playlist[idx].cover = dataUrl;
-      _setCoverEl(`cov-${idx}`, dataUrl);
+      _setCoverEl(idx, dataUrl);
       finish();
     };
     video.src = url;
@@ -380,9 +380,10 @@ function _coverImg(url) {
   return img;
 }
 
-function _setCoverEl(id, url) {
-  const el = document.getElementById(id);
-  if (el) el.replaceChildren(_coverImg(url));
+const _localCovers = new Map(); // indice del brano locale → div della copertina nella riga
+
+function _setCoverEl(idx, url) {
+  _localCovers.get(idx)?.replaceChildren(_coverImg(url));
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -409,7 +410,7 @@ function _extractDuration(file, idx) {
     a.preload = 'metadata';
     a.onloadedmetadata = () => {
       if (isFinite(a.duration)) {
-        if (store.playlist[idx]) store.playlist[idx].duration = a.duration;
+        if (store.playlist[idx]) store.playlist[idx].duration = Math.round(a.duration); // secondi interi
         const m  = Math.floor(a.duration / 60);
         const s  = String(Math.floor(a.duration % 60)).padStart(2, '0');
         const el = document.getElementById(`dur-${idx}`);
