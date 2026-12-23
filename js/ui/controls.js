@@ -5,7 +5,7 @@ import { store }                                         from '../core/store.js'
 import { on, EV }                                        from '../core/events.js';
 import { mediaEl, togglePlay, playNext, playPrev, seek } from '../core/player.js';
 import { showToast }                                     from '../utils.js';
-import { shuffleQueue }                                  from '../core/queue.js';
+import { shuffleQueue, snapshotQueueOrder, restoreQueueOrder } from '../core/queue.js';
 
 /* ── SVG Icons ──────────────────────────────────────────────────── */
 const ICONS = {
@@ -48,12 +48,16 @@ btnLoop.onclick = () => {
 };
 
 btnShuffle.onclick = () => {
-  // Ciclo a 3 stadi: 0 spento → 1 shuffle libreria → 2 shuffle libreria+coda → 0
-  store.shuffleMode = (store.shuffleMode + 1) % 3;
+  // Ciclo a 3 stadi: 0 spento (grigio) → 1 shuffle (verde) → 2 shuffle (rosso) → 0.
+  // Ogni pressione che lascia lo shuffle attivo rimescola libreria e coda;
+  // tornando a spento si ripristina l'ordine che la coda aveva prima del primo shuffle.
+  const prev = store.shuffleMode;
+  store.shuffleMode = (prev + 1) % 3;
 
-  // Nuovo ordine casuale ad ogni pressione che lascia lo shuffle attivo:
-  // libreria (ordine di riproduzione) e coda (riordinata davvero).
+  if (prev === 0) snapshotQueueOrder();
+
   if (store.shuffleMode > 0) { _buildShuffleOrder(); shuffleQueue(); }
+  else                       { restoreQueueOrder(); }
 
   if (navigator.vibrate) navigator.vibrate(30);
   updateUI();

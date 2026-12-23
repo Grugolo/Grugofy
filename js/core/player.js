@@ -2,7 +2,7 @@
 // Motore di riproduzione unificato (locale + YouTube).
 
 import { store }                from './store.js';
-import { formatTime }           from '../utils.js';
+import { formatTime, showToast } from '../utils.js';
 import { emit, EV }             from './events.js';
 import { saveState }            from './persist.js';
 import { getSetting, setSettings } from './settings.js';
@@ -13,9 +13,12 @@ export const mediaEl = document.getElementById('mediaEl');
 /* ── Interruttori diagnostici (URL): per isolare cosa pesa sul tuo PC ──
    ?noanchor → non avvia l'ancora audio silenziosa
    ?nomedia  → disattiva tutta la MediaSession (metadata, stato, posizione, handler)
+   ?debug    → mostra un avviso per ogni comando ricevuto (auto/cuffie/notifica) e per ogni
+               passaggio automatico al brano successivo (utile per capire chi salta i brani)
    Si possono combinare: index.html?noanchor&nomedia                        */
 const _QS        = new URLSearchParams(location.search);
 const _NO_ANCHOR = _QS.has('noanchor');
+const _DEBUG     = _QS.has('debug');   // ?debug → un avviso a schermo per ogni comando esterno e cambio brano automatico
 const _MS        = ('mediaSession' in navigator) && !_QS.has('nomedia');
 
 const seekSlider  = document.getElementById('seekSlider');
@@ -154,6 +157,15 @@ function _seekToSeconds(sec) {
   }
 }
 
+/** Lista YouTube (risultati ricerca o importati) che contiene il brano corrente, con la sua posizione. */
+function _ytContext() {
+  for (const list of [store.ytResults, store.imported]) {
+    const idx = list.findIndex(r => r.id === store.currentYTId);
+    if (idx !== -1) return { list, idx };
+  }
+  return { list: store.ytResults, idx: -1 };
+}
+
 function _hasContent() {
   return !!store.currentYTId || store.currentIdx !== -1;
 }
@@ -162,6 +174,10 @@ function _hasContent() {
    MEDIA SESSION (notifica / lockscreen / tasti cuffie e volante)
    ═══════════════════════════════════════════════════════════════════ */
 
+function _dbg(msg) {
+  if (_DEBUG) showToast(`🐞 ${msg}`);
+}
+
 function _setSessionState(playing) {
   if (_MS) {
     navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
@@ -169,8 +185,11 @@ function _setSessionState(playing) {
 }
 
 /** Aggiorna barra/posizione della notifica. duration non valida → azzera (niente barra finta). */
+let _reported = null; // ultima posizione comunicata al sistema { duration, position, rate, at }
+
 function _setPosition(duration, position, rate = 1) {
   if (!_MS) return;
+  _reported = duration > 0 ? { duration, position, rate, at: Date.now() } : null;
   try {
     if (!(duration > 0)) { navigator.mediaSession.setPositionState(); return; }
     navigator.mediaSession.setPositionState({
@@ -179,6 +198,21 @@ function _setPosition(duration, position, rate = 1) {
       position: Math.min(Math.max(position || 0, 0), duration),
     });
   } catch (_) {}
+}
+
+/**
+ * Aggiorna la posizione solo se si discosta da quella che il sistema sta già
+ * estrapolando (posizione + velocità × tempo trascorso), o se cambia durata/velocità.
+ * Il sistema (e un'autoradio via Bluetooth/AVRCP) riceve così un aggiornamento
+ * solo quando serve, invece di uno al secondo.
+ */
+function _setPositionIfDrifted(duration, position, rate = 1) {
+  const r = _reported;
+  if (r && r.duration === duration && r.rate === rate) {
+    const expected = r.position + ((Date.now() - r.at) / 1000) * r.rate;
+    if (Math.abs(position - expected) < 2) return;
+  }
+  _setPosition(duration, position, rate);
 }
 
 /** Allinea la posizione della notifica al player attivo (da usare a pause/resume). */
@@ -203,12 +237,12 @@ function _bindMediaSession() {
   const ms  = navigator.mediaSession;
   const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch (_) {} };
 
-  set('play',          () => play());
-  set('pause',         () => pause());
-  set('stop',          () => pause());
-  set('previoustrack', () => playPrev());
-  set('nexttrack',     () => { playNext(); });
-  set('seekto',        d => { if (d && isFinite(d.seekTime)) _seekToSeconds(d.seekTime); });
+  set('play',          () => { _dbg('comando: play');          play(); });
+  set('pause',         () => { _dbg('comando: pause');         pause(); });
+  set('stop',          () => { _dbg('comando: stop');          pause(); });
+  set('previoustrack', () => { _dbg('comando: precedente');    playPrev(); });
+  set('nexttrack',     () => { _dbg('comando: successivo');    playNext(); });
+  set('seekto',        d => { _dbg(`comando: seek a ${Math.round(d?.seekTime ?? -1)}s`); if (d && isFinite(d.seekTime)) _seekToSeconds(d.seekTime); });
 }
 
 function _mediaSessionLocal(track, title) {
@@ -264,7 +298,7 @@ export function startYTSeekPoll() {
         seekSlider.value        = (cur / dur) * 100;
         timeCurrent.textContent = formatTime(cur);
         timeTotal.textContent   = formatTime(dur);
-        _setPosition(dur, cur, _ytRate());
+        _setPositionIfDrifted(dur, cur, _ytRate());
         trackProgress(cur, dur);
 
         // Durata non nota all'avvio: ora la conosciamo (serve a cronologia/persistenza).
@@ -373,6 +407,8 @@ export function playYT(item, { startSeconds = 0, cue = false } = {}) {
   store.currentYTItem = { ...item };
   store.currentIdx    = -1;
   store.ytStartAt     = startSeconds;
+  _captionsWanted  = false;   // sottotitoli spenti a ogni nuovo brano, finché lyrics.js non dice altrimenti
+  _captionsApplied = null;
   onTrackStart();
   setPlaybackRate(_preferredRate());
 
@@ -458,6 +494,48 @@ export function seekBy(sec) {
   _seekToSeconds(Math.min(dur, _currentPosition() + sec));
 }
 
+/* ── Sottotitoli del video YouTube ────────────────────────────────
+   Spenti di default. Si accendono (da lyrics.js) quando i lyrics non si trovano.
+   Usa i moduli del player incorporato (loadModule/unloadModule: non documentati
+   ma stabili da anni). Si applicano solo a video già caricato; se ancora non lo
+   è, restano in attesa e partono al primo PLAYING.                           */
+let _captionsWanted  = false;
+let _captionsApplied = null;
+
+export function setYTCaptions(on) {
+  _captionsWanted = !!on;
+  _applyCaptions();
+}
+
+function _applyCaptions() {
+  if (!store.ytReady || !store.ytPlayer || !store.currentYTId) return;
+  if (_captionsApplied === _captionsWanted) return;
+
+  const st = _ytState();
+  if (st !== 1 && st !== 2) return; // PLAYING o PAUSED: video caricato
+
+  try {
+    if (_captionsWanted) {
+      store.ytPlayer.loadModule('captions');
+      setTimeout(_pickCaptionTrack, 800); // l'elenco delle tracce arriva a modulo caricato
+    } else {
+      store.ytPlayer.unloadModule('captions');
+    }
+    _captionsApplied = _captionsWanted;
+  } catch (_) { /* player non pronto: si riprova al prossimo PLAYING */ }
+}
+
+/** Sceglie la traccia nella lingua del browser (se c'è), altrimenti la prima disponibile. */
+function _pickCaptionTrack() {
+  try {
+    const tracks = store.ytPlayer.getOption('captions', 'tracklist') || [];
+    if (!tracks.length) return;
+    const lang = (navigator.language || 'it').slice(0, 2);
+    const pick = tracks.find(t => t.languageCode === lang) || tracks[0];
+    store.ytPlayer.setOption('captions', 'track', { languageCode: pick.languageCode });
+  } catch (_) {}
+}
+
 /** Velocità scelta dall'utente (chip nell'expanded), riapplicata a ogni brano. */
 function _preferredRate() {
   return getSetting('playbackRate') || 1;
@@ -468,6 +546,14 @@ export function setPreferredRate(rate) {
   setSettings({ playbackRate: rate });
   mediaEl.defaultPlaybackRate = rate; // il load() di un nuovo brano ripristina questo valore
   setPlaybackRate(rate);
+
+  // YouTube accetta solo certe velocità e può arrotondare: se succede, lo si dice.
+  if (store.currentYTId) {
+    setTimeout(() => {
+      const real = _ytRate();
+      if (Math.abs(real - rate) > 0.01) showToast(`YouTube usa ${real}x`);
+    }, 400);
+  }
 }
 
 /** Velocità corrente del player YT (1 se non disponibile). */
@@ -502,17 +588,15 @@ export function playNext() {
   if (_dequeueNext()) return true;
 
   if (store.currentYTId) {
-    if (store.shuffleMode > 0 && store.ytResults.length > 1) {
-      const curIdx = store.ytResults.findIndex(r => r.id === store.currentYTId);
-      let rndIdx;
-      do { rndIdx = Math.floor(Math.random() * store.ytResults.length); }
-      while (rndIdx === curIdx);
-      playYT(store.ytResults[rndIdx]);
+    const { list, idx } = _ytContext();
+    if (store.shuffleMode > 0 && list.length > 1) {
+      let rnd;
+      do { rnd = Math.floor(Math.random() * list.length); } while (rnd === idx);
+      playYT(list[rnd]);
       return true;
     }
-    const curIdx = store.ytResults.findIndex(r => r.id === store.currentYTId);
-    if (curIdx !== -1 && curIdx + 1 < store.ytResults.length) {
-      playYT(store.ytResults[curIdx + 1]);
+    if (idx !== -1 && idx + 1 < list.length) {
+      playYT(list[idx + 1]);
       return true;
     }
     return false;
@@ -564,10 +648,10 @@ export function playPrev() {
     playLocal(store.currentIdx - 1);
     return;
   }
-  if (store.currentYTId && store.ytResults.length > 1) {
-    const curIdx = store.ytResults.findIndex(r => r.id === store.currentYTId);
-    if (curIdx > 0) {
-      playYT(store.ytResults[curIdx - 1]);
+  if (store.currentYTId) {
+    const { list, idx } = _ytContext();
+    if (idx > 0) {
+      playYT(list[idx - 1]);
       return;
     }
   }
@@ -633,6 +717,7 @@ mediaEl.onpause = () => {
 };
 
 mediaEl.onended = () => {
+  _dbg('fine brano (locale): passo al successivo');
   if (store.looping) { onTrackStart(); mediaEl.currentTime = 0; mediaEl.play(); }
   else playNext();
 };
@@ -779,6 +864,7 @@ window.onYouTubeIframeAPIReady = () => {
       onError: (e) => {
         // Video non disponibile / limitazioni: passa al successivo
         console.warn('YouTube Player error:', e.data);
+        _dbg(`errore YouTube ${e.data}: passo al successivo`);
         _watchdogStop();
         _hideYTStuckMessage();
         playNext();
@@ -791,6 +877,7 @@ window.onYouTubeIframeAPIReady = () => {
           _watchdogStop();
           _hideYTStuckMessage();
           if (_ytRate() !== _preferredRate()) setPlaybackRate(_preferredRate());
+          _applyCaptions(); // sottotitoli: stato richiesto per questo brano (spenti salvo diversa indicazione)
           _setSessionState(true);
           _syncPosition();
           _bindMediaSession();
@@ -812,6 +899,7 @@ window.onYouTubeIframeAPIReady = () => {
         }
 
         if (e.data === YT.PlayerState.ENDED) {
+          _dbg('fine brano (YT): passo al successivo');
           stopYTSeekPoll();
           if (store.looping && store.ytReady && store.ytPlayer) {
             onTrackStart();

@@ -137,8 +137,7 @@ export async function ingestFiles(allFiles) {
   });
 
   for (const path of Object.keys(folders).sort()) {
-    const group    = _makeFolderGroup(path);
-    const tracksEl = group.querySelector('.folder-tracks');
+    const { tracksEl } = _groupFor(path);
 
     for (const file of folders[path]) {
       const idx = store.playlist.length;
@@ -147,9 +146,25 @@ export async function ingestFiles(allFiles) {
       _extractCover(file, idx);
       _extractDuration(file, idx);
     }
-
-    libraryEl.appendChild(group);
   }
+}
+
+/* ── Gruppi della libreria locale ────────────────────────────────
+   I file senza cartella finiscono tutti in un unico gruppo "File Locali"
+   (non più un "Root" nuovo a ogni aggiunta); le cartelle vere hanno un
+   gruppo ciascuna, riusato se la stessa cartella viene aggiunta di nuovo. */
+const ROOT_PATH = 'Root';
+const _groups   = new Map(); // percorso → { group, tracksEl }
+
+function _groupFor(path) {
+  let entry = _groups.get(path);
+  if (entry && libraryEl.contains(entry.group)) return entry;
+
+  const group = _makeFolderGroup(path === ROOT_PATH ? 'File Locali' : path);
+  entry = { group, tracksEl: group.querySelector('.folder-tracks') };
+  libraryEl.appendChild(group);
+  _groups.set(path, entry);
+  return entry;
 }
 
 /* ═══════════════════════════════════════════════════════════════════

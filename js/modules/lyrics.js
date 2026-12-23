@@ -7,7 +7,7 @@
 
 import { store }     from '../core/store.js';
 import { on, EV }    from '../core/events.js';
-import { mediaEl }   from '../core/player.js';
+import { mediaEl, setYTCaptions } from '../core/player.js';
 import { getSetting } from '../core/settings.js';
 
 const LRCLIB_BASE = 'https://lrclib.net/api';
@@ -34,11 +34,17 @@ function _trackKey() {
   return null;
 }
 
+/** Senza lyrics, su un video YouTube si attivano i sottotitoli del video (se l'opzione è attiva). */
+function _captions(on) {
+  if (store.currentYTId && getSetting('captionsFallback')) setYTCaptions(on);
+}
+
 async function _onTrackChanged() {
-  if (!getSetting('lyricsEnabled')) return; // disattivati: nessun fetch, nessun poll
+  if (!getSetting('lyricsEnabled')) { _captions(true); return; } // disattivati: nessun fetch, nessun poll
   const key = _trackKey();
   if (key === _loadedKey) return; // stesso brano (play/pausa/buffering): niente nuovo fetch
   _loadedKey = key;
+  _captions(false); // finché non si sa se i lyrics esistono, niente sottotitoli
 
   const token = ++_fetchToken;
   _stopPoll();
@@ -56,6 +62,7 @@ async function _onTrackChanged() {
 
   if (!lrc) {
     _hideLyrics();
+    _captions(true);
     // Errore di rete o nessun risultato: al prossimo evento (play/pausa) si riprova,
     // fino a MAX_LOOKUPS volte per brano.
     if (_failedKey !== key) { _failedKey = key; _failedLookups = 0; }
@@ -64,8 +71,9 @@ async function _onTrackChanged() {
   }
 
   _currentLines = _parseLRC(lrc);
-  if (!_currentLines.length) { _hideLyrics(); return; }
+  if (!_currentLines.length) { _hideLyrics(); _captions(true); return; }
 
+  _captions(false);
   _showLyrics();
   _startPoll();
 }
@@ -81,7 +89,15 @@ export function applyLyricsSetting() {
     _stopPoll();
     _currentLines = null;
     _hideLyrics();
+    _captions(true); // lyrics spenti: per i video YouTube ci pensano i sottotitoli
   }
+}
+
+/** Chiamata dalle impostazioni quando cambia l'interruttore dei sottotitoli di riserva. */
+export function applyCaptionsSetting() {
+  if (!getSetting('captionsFallback')) { setYTCaptions(false); return; }
+  _loadedKey = null;
+  _onTrackChanged();
 }
 
 /* ── Pulizia nomi ────────────────────────────────────────────────

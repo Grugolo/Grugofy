@@ -26,7 +26,8 @@ const YT_MIN_PCT       = 25;
 const LYRICS_STRIP_PX  = 28;
 const HANDLE_BLOCK_PX  = 36;
 
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2]; // valori accettati anche dal player YouTube
+// Il player YouTube non supera 2x, quindi la scala è la stessa per YT e locali.
+const RATE_MIN = 0.7, RATE_MAX = 2, RATE_STEP = 0.1;
 
 /* ── Ascolta eventi del bus ─────────────────────────────────────── */
 on(EV.VISUAL_UPDATE, () => updateVisual());
@@ -141,11 +142,34 @@ function _renderSpeed() {
   speedBtn.textContent = `${getSetting('playbackRate') || 1}x`;
 }
 
-speedBtn.onclick = () => {
-  const cur  = getSetting('playbackRate') || 1;
-  const next = SPEEDS[(SPEEDS.indexOf(cur) + 1) % SPEEDS.length] ?? 1; // indexOf -1 → primo valore utile
-  setPreferredRate(next);
+const _roundRate = r => Math.round(r * 10) / 10;
+
+// Tocco: +0.1x (da 2x riparte da 0.7x). Pressione lunga: torna a 1x.
+let _speedLongPress = false;
+let _speedTimer     = null;
+
+function _applyRate(rate) {
+  setPreferredRate(rate);
   _renderSpeed();
+}
+
+speedBtn.addEventListener('pointerdown', () => {
+  _speedLongPress = false;
+  _speedTimer = setTimeout(() => {
+    _speedLongPress = true;
+    _applyRate(1);
+    showToast('Velocità 1x');
+    if (navigator.vibrate) navigator.vibrate(20);
+  }, 600);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => speedBtn.addEventListener(ev, () => clearTimeout(_speedTimer)));
+speedBtn.addEventListener('contextmenu', e => e.preventDefault()); // niente menu contestuale sul tocco lungo
+
+speedBtn.onclick = () => {
+  if (_speedLongPress) { _speedLongPress = false; return; }
+  const cur  = getSetting('playbackRate') || 1;
+  const next = cur >= RATE_MAX ? RATE_MIN : Math.max(RATE_MIN, _roundRate(cur + RATE_STEP));
+  _applyRate(next);
 };
 _renderSpeed();
 
