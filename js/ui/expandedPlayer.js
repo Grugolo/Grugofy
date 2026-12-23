@@ -23,7 +23,7 @@ const YT_HEIGHT_KEY = 'yt_player_height_pct';
 // la striscia lyrics (se attivi) e la maniglia (20px) con un po' d'aria.
 // LYRICS_STRIP_PX deve coincidere col default di --lyrics-strip in style.css.
 const YT_MIN_PCT       = 25;
-const LYRICS_STRIP_PX  = 28;
+const LYRICS_STRIP_PX  = 48; // due righe di lyrics
 const HANDLE_BLOCK_PX  = 36;
 
 // Il player YouTube non supera 2x, quindi la scala è la stessa per YT e locali.
@@ -51,12 +51,25 @@ export function togglePlayer(open) {
 }
 
 /* ── Aggiorna visual ────────────────────────────────────────────── */
+/**
+ * Svuota il riquadro visuale SENZA mai togliere <video id="mediaEl"> dal documento:
+ * un elemento media rimosso dal DOM viene messo in pausa dal browser (e resta
+ * staccato, quindi irraggiungibile). Prima di svuotare lo si riporta nel body.
+ */
+function _clearVisual() {
+  if (visualEl.contains(mediaEl)) {
+    mediaEl.style.display = 'none';
+    document.body.appendChild(mediaEl); // spostamento atomico: nessuna pausa
+  }
+  visualEl.replaceChildren();
+}
+
 export function updateVisual() {
   shareBtn.hidden = !store.currentYTId; // il link esiste solo per i brani YouTube
 
   if (store.currentYTId) {
     // YT attivo: nascondi visual, mostra ytWrapper
-    visualEl.innerHTML = '';
+    _clearVisual();
     visualEl.classList.remove('resizable');
     mediaEl.style.display = 'none';
     ytWrapperEl.classList.add('active');
@@ -68,7 +81,7 @@ export function updateVisual() {
   // Locale: nascondi ytWrapper
   ytWrapperEl.classList.remove('active');
   ytWrapperEl.classList.remove('resizable');
-  visualEl.innerHTML = '';
+  _clearVisual();
 
   const idx   = store.currentIdx;
   const track = idx === -1 ? null : store.playlist[idx];
