@@ -56,8 +56,9 @@ export function renderQueue() {
 
 /** "· 12 brani · 48:12" (con "+" se di qualche brano la durata non è ancora nota). */
 function _renderQueueStats() {
-  const { count, seconds, unknown } = queueTotals();
+  const { count, seconds: rawSeconds, unknown } = queueTotals();
   if (!count) { queueStatsEl.textContent = ''; return; }
+  const seconds = Math.round(rawSeconds); // le durate locali possono avere decimali
 
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
